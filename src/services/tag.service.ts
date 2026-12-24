@@ -21,18 +21,6 @@ const buildTagsQuery = (userId: string, value: string) => {
   return query(getTagsColl(userId));
 };
 
-const getTagsByName = async (userId: string, value: string) => {
-  if (!value) return [];
-  const searchStr = value.toLowerCase();
-  const q = query(getTagsColl(userId),
-    where('name_lower', '>=', searchStr),
-    where('name_lower', '<=', searchStr + '\uf8ff')
-  );
-
-  const querySnapshot = await getDocs(q);
-  return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as IDBTag[];
-};
-
 const getTagByExactName = async (userId: string, tagName: string) => {
   if (!tagName) return null;
   const searchStr = tagName.toLowerCase();
@@ -277,7 +265,6 @@ export const deleteTagGroup = async (userId: string, groupName: string) => {
 export default {
   getTagsColl,
   buildTagsQuery,
-  getTagsByName,
   getTagByExactName,
   createTags,
   addThingToTags,

@@ -1,5 +1,5 @@
 import { IStorage, IDrawCabinet, IDrawDrawer, IDrawOrganizer, ISwappableType, IType } from '../models/storage.model';
-import { normalizeText, tokenizeSearch } from './string.utils';
+import { normalizeText, scoreName, tokenizeSearch } from './string.utils';
 
 export type StorageTreeNode = IStorage & { children?: StorageTreeNode[] };
 
@@ -435,21 +435,6 @@ export const getStoragePathNames = (storage: IStorage, byId: Map<string, IStorag
     return names;
 };
 
-// How well the name itself answers the search, so the storage the user was most
-// likely thinking of comes first. Everything here already matched somewhere.
-const scoreStorageName = (name: string, tokens: string[]) => {
-    const typed = tokens.join(' ');
-
-    if (name === typed) return 5;
-    if (name.startsWith(typed)) return 4;
-    // Each word starts a word in the name: "gr sc" finds "Green Screws"
-    if (tokens.every(token => new RegExp(`(^|\\W)${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(name))) return 3;
-    if (tokens.every(token => name.includes(token))) return 2;
-    if (tokens.some(token => name.includes(token))) return 1;
-
-    return 0; // Matched only on the description, material or an ancestor's name
-};
-
 // Groups results by where they live before ordering within a group: every "Desk Leg
 // Left" drawer together, then every "Desk Leg Right" one, instead of interleaving both
 // cabinets' Drawer 1, Drawer 2, ... A shallower path comes first, so a container sorts
@@ -496,7 +481,7 @@ export const searchStorages = (storages: IStorage[], term: string): IStorage[] =
         if (!tokens.some(matchesOwn)) continue;
         if (!tokens.every(token => matchesOwn(token) || ancestors.some(ancestor => ancestor.includes(token)))) continue;
 
-        matches.push({ storage, score: scoreStorageName(name, tokens), ancestors });
+        matches.push({ storage, score: scoreName(name, tokens), ancestors });
     }
 
     matches.sort((a, b) =>

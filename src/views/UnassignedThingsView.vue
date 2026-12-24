@@ -18,7 +18,7 @@
                 Delete
               </n-button>
             </template>
-            <ThingList />
+            <ThingList hide-location />
           </n-card>
         </n-gi>
 

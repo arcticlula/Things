@@ -73,3 +73,18 @@ export const normalizeText = (value: string | null | undefined) =>
 // order: "screws box" finds "Box of screws" just as "box screws" does
 export const tokenizeSearch = (value: string | null | undefined) =>
     normalizeText(value).split(/\s+/).filter(Boolean);
+
+// How well the name itself answers the search, so whatever the user was most
+// likely thinking of comes first. Everything here already matched somewhere.
+export const scoreName = (name: string, tokens: string[]) => {
+    const typed = tokens.join(' ');
+
+    if (name === typed) return 5;
+    if (name.startsWith(typed)) return 4;
+    // Each word starts a word in the name: "gr sc" finds "Green Screws"
+    if (tokens.every(token => new RegExp(`(^|\\W)${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(name))) return 3;
+    if (tokens.every(token => name.includes(token))) return 2;
+    if (tokens.some(token => name.includes(token))) return 1;
+
+    return 0; // Matched only on some other field, such as the description
+};

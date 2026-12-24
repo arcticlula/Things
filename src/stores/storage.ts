@@ -47,6 +47,8 @@ export const useStorageStore = defineStore('storageStore', () => {
   const containers = computed(() => storages.value.filter(s => s.type === 'box' || s.type === 'cabinet' || s.type === 'organizer'));
   const storageTree = computed(() => buildStorageTree(storagesAll.value as IStorage[]));
 
+  const storagesById = computed(() => new Map((storagesAll.value as IStorage[]).map(s => [s.id, s])));
+
   const boxColors = ref<string[]>([]);
 
   // Nothing from the previous account survives a user switch
@@ -129,6 +131,7 @@ export const useStorageStore = defineStore('storageStore', () => {
     storagePending,
     storagesAllPending,
     storagesAll,
+    storagesById,
     storages,
     containers,
     storageSearch,

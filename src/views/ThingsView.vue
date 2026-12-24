@@ -2,7 +2,7 @@
   <n-grid cols="24" :x-gap="24" class="search-things-grid" :class="{ 'is-wide': isWide }" item-responsive responsive="screen">
     <n-gi span="10">
       <n-layout embedded class="search-things-layout">
-        <ThingList></ThingList>
+        <ThingList @create="openCreateThingModal"></ThingList>
       </n-layout>
     </n-gi>
     <n-gi span="14">
@@ -43,7 +43,7 @@
     </n-gi>
   </n-grid>
   <UpdateThingModal v-if="showUpdateThingModal" v-model:showModal="showUpdateThingModal"></UpdateThingModal>
-  <CreateThingModal v-if="showCreateThingModal" v-model:showModal="showCreateThingModal" :cloneFrom="thingToClone"></CreateThingModal>
+  <CreateThingModal v-if="showCreateThingModal" v-model:showModal="showCreateThingModal" :cloneFrom="thingToClone" :initialName="newThingName"></CreateThingModal>
   <DeleteThingModal v-model:show="showDeleteThingModal" :thing="(thing as IThing)"></DeleteThingModal>
 </template>
 
@@ -81,6 +81,7 @@ const showCreateThingModal = ref(false);
 const showDeleteThingModal = ref(false);
 
 const thingToClone = ref<IThing | null>(null);
+const newThingName = ref('');
 
 const maxCanvasWidth = 400;
 const maxCanvasHeight = 400;
@@ -120,6 +121,13 @@ const isWide = computed(() => canvasWidth.value > canvasHeight.value);
 
 const openThingUpdateModal = async () => {
   showUpdateThingModal.value = true;
+}
+
+// From a search that found nothing: what was typed becomes the new thing's name
+const openCreateThingModal = (name: string) => {
+  thingToClone.value = null;
+  newThingName.value = name;
+  showCreateThingModal.value = true;
 }
 
 const openCloneThingModal = (thing: IThing) => {

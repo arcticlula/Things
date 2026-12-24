@@ -1,10 +1,10 @@
 <template>
-  <n-modal :show="show" @update:show="closeModal" preset="card" title="Create New Thing" :style="{ width: modalWidth }" :mask-closable="false">
-    <div class="create-thing">
+  <n-modal :show="show" @update:show="closeModal" preset="card" title="Create New Thing" :style="{ width: modalWidth }" :mask-closable="false" :auto-focus="false">
+    <div class="create-thing" @keydown="handleKeydown">
       <n-form class="create-thing-form" ref="formRef" :model="formValue" :rules="formRules">
         <n-grid cols="24" item-responsive responsive="screen">
           <n-form-item-gi span="18" label="Name" path="name">
-            <n-input ref="inputNameRef" v-model:value="formValue.name" type="text" placeholder="Enter name..." />
+            <n-input ref="inputNameRef" v-model:value="formValue.name" type="text" placeholder="Enter name..." @keydown.enter="handleNameEnter" />
           </n-form-item-gi>
           <n-form-item-gi span="5" offset="1" label="Qty" path="stock">
             <n-input-number v-model:value="formValue.stock" type="number" min="0" placeholder="0" />
@@ -83,8 +83,8 @@
     </div>
     <n-space justify="end" :style="{ width: '100%', 'margin-top': '16px' }">
       <n-button type="primary" secondary @click="createThing($event, 'clone')" :loading="loadingAction === 'clone'">Save & Clone</n-button>
-      <n-button type="primary" @click="createThing($event, 'reset')" :loading="loadingAction === 'reset'">Save</n-button>
-      <n-button type="primary" @click="createThing($event, 'close')" :loading="loadingAction === 'close'">Save & Exit</n-button>
+      <n-button type="primary" title="Enter in the name field" @click="createThing($event, 'reset')" :loading="loadingAction === 'reset'">Save</n-button>
+      <n-button type="primary" title="Ctrl/Cmd + Enter" @click="createThing($event, 'close')" :loading="loadingAction === 'close'">Save & Exit</n-button>
       <n-button @click="show = false">Cancel</n-button>
     </n-space>
   </n-modal>
@@ -124,6 +124,7 @@ import RenameStorageModal from '../../Storage/Modal/RenameStorageModal.vue';
 const props = defineProps<{
   showModal: boolean;
   cloneFrom?: IThing | null;
+  initialName?: string;
 }>();
 
 const emit = defineEmits<{
@@ -143,6 +144,10 @@ const dialog = useDialog();
 const modalWidth = ref('90%');
 
 const inputNameRef = ref<InputInst | null>(null)
+
+// The modal is mounted already open, which skips its enter transition and the events that
+// come with it, so the field itself appearing is the cue to focus it
+watch(inputNameRef, (input) => input?.focus(), { flush: 'post' });
 
 const maxCanvasWidth = 400;
 const maxCanvasHeight = 400;
@@ -379,7 +384,7 @@ watch(showRenameModal, (isOpen) => {
 const loadingAction = ref<string | null>(null);
 
 // Create a new thing
-const createThing = async (e: MouseEvent, action: 'close' | 'reset' | 'clone' = 'close') => {
+const createThing = async (e: Event, action: 'close' | 'reset' | 'clone' = 'close') => {
   e.preventDefault();
   await formRef.value?.validate((errors) => {
     if (errors) {
@@ -460,6 +465,33 @@ const createThing = async (e: MouseEvent, action: 'close' | 'reset' | 'clone' = 
   }
 };
 
+// Enter in the name saves and starts the next thing; Cmd/Ctrl+Enter saves and closes from
+// any field. A second press while the first is still saving would create it twice.
+let savingFromKeyboard = false;
+const saveFromKeyboard = async (e: KeyboardEvent, action: 'close' | 'reset') => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.repeat || savingFromKeyboard || loadingAction.value) return;
+
+  savingFromKeyboard = true;
+  try {
+    await createThing(e, action);
+  } catch {
+    // Failed validation, already reported on the form
+  } finally {
+    savingFromKeyboard = false;
+  }
+};
+
+const handleNameEnter = (e: KeyboardEvent) => {
+  if (e.isComposing || e.ctrlKey || e.metaKey) return;
+  saveFromKeyboard(e, 'reset');
+};
+
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveFromKeyboard(e, 'close');
+};
+
 const handleNavigate = (id: string) => {
   newLocation.value = id;
 };
@@ -514,17 +546,10 @@ watch(show, (newVal) => {
        populateFromClone();
     } else {
        clearModal();
+       formValue.value.name = props.initialName || '';
     }
   }
 }, { immediate: true });
-
-watch(() => props.showModal, (val) => {
-    if(val) {
-        setTimeout(() => {
-            inputNameRef.value?.focus();
-        }, 100);
-    }
-})
 
 watch(tags, (newTags) => {
   dbTags.value = newTags.map(tag => ({

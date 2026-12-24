@@ -1,4 +1,4 @@
-import { arrayRemove, arrayUnion, collection, doc, DocumentData, documentId, DocumentReference, DocumentSnapshot, getDoc, getDocs, limit, orderBy, query, Query, runTransaction, startAfter, where } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, doc, DocumentData, documentId, DocumentReference, DocumentSnapshot, getDoc, getDocs, limit, orderBy, query, runTransaction, where } from 'firebase/firestore';
 import { ref } from 'vue';
 
 import { db } from '../firebase';
@@ -17,18 +17,8 @@ const thingQuery = ref();
 // Queries are built from the userId passed in, never cached in this module: a query
 // object pins the collection path it was created with, so a cached one would keep
 // serving the previous account's data after a user switch.
-const buildThingsQuery = (userId: string, value: string) => {
-  if (value) {
-    const searchStr = value.toLowerCase();
-    return query(getThingsColl(userId),
-      where('name_lower', '>=', searchStr),
-      where('name_lower', '<=', searchStr + '\uf8ff'),
-      limit(PAGE_SIZE)
-    );
-  }
-
-  return query(getThingsColl(userId), orderBy('name_lower', 'asc'), limit(PAGE_SIZE));
-};
+const buildFirstThingsQuery = (userId: string) =>
+  query(getThingsColl(userId), orderBy('name_lower', 'asc'), limit(PAGE_SIZE));
 
 const buildUnassignedThingsQuery = (userId: string) => query(
   getThingsColl(userId),
@@ -46,37 +36,6 @@ const getThing = async () => {
   else return null;
 };
 
-const getThingsByName = async (userId: string, value: string) => {
-  if (!value) return [];
-  const searchStr = value.toLowerCase();
-  const q = query(getThingsColl(userId),
-    where('name_lower', '>=', searchStr),
-    where('name_lower', '<=', searchStr + '\uf8ff')
-  );
-  const querySnapshot = await getDocs(q);
-  return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() as IDBThing })) as IDBThing[];
-};
-
-const getThingsByIds = async (userId: string, ids: string[]) => {
-  if (!ids || ids.length === 0) return [];
-
-  const chunks = [];
-  for (let i = 0; i < ids.length; i += 10) {
-    chunks.push(ids.slice(i, i + 10));
-  }
-
-  const results: IDBThing[] = [];
-  for (const chunk of chunks) {
-    const q = query(getThingsColl(userId), where(documentId(), 'in', chunk));
-    const querySnapshot = await getDocs(q);
-    querySnapshot.forEach((doc) => {
-      results.push({ id: doc.id, ...doc.data() as IDBThing });
-    });
-  }
-
-  return results;
-};
-
 const extractGroupNames = (tags?: IDBTag[]): string[] => {
   if (!tags) return [];
   const groups = new Set<string>();
@@ -84,16 +43,6 @@ const extractGroupNames = (tags?: IDBTag[]): string[] => {
     if (tag.group?.name) groups.add(tag.group.name);
   });
   return Array.from(groups);
-};
-
-const getThingsByGroup = async (userId: string, groupName: string) => {
-  const q = query(
-    getThingsColl(userId),
-    where('groupNames', 'array-contains', groupName),
-    limit(PAGE_SIZE)
-  );
-  const snapshot = await getDocs(q);
-  return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() as IDBThing }));
 };
 
 const createThing = async (userId: string, localThing: ICreateThing) => {
@@ -557,34 +506,14 @@ const deleteThing = async (userId: string, thingId: string) => {
   });
 };
 
-const loadMoreThings = async (currentThings: { id?: string }[], userId: string, baseQuery: Query<DocumentData, DocumentData> | null) => {
-  if (!baseQuery) return [];
-
-  const lastDoc = currentThings[currentThings.length - 1];
-  if (!lastDoc || !lastDoc.id) return [];
-
-  const lastDocRef = doc(getThingsColl(userId), lastDoc.id);
-  const lastDocSnapshot = await getDoc(lastDocRef);
-
-  if (!lastDocSnapshot.exists()) return [];
-
-  const snapshot = await getDocs(query(baseQuery, startAfter(lastDocSnapshot), limit(PAGE_SIZE)));
-
-  return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() as IDBThing }));
-};
-
 export default {
   getThingsColl,
   thingQuery,
   PAGE_SIZE,
   selectThingById,
   getThing,
-  buildThingsQuery,
+  buildFirstThingsQuery,
   buildUnassignedThingsQuery,
-  loadMoreThings,
-  getThingsByName,
-  getThingsByIds,
-  getThingsByGroup,
   createThing,
   updateThing,
   getThingDeletionImpact,

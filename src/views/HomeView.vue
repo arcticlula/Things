@@ -35,7 +35,7 @@
               </n-icon>
             </template>
           </n-button>
-          <n-input v-model:value="searchValue" type="text" :placeholder="searchPlaceholder" @keyup.enter="searchNow" clearable />
+          <n-input ref="searchInputRef" v-model:value="searchValue" type="text" @focus="prepareSearch" :placeholder="searchPlaceholder" @keyup.enter="searchNow" clearable />
         </n-input-group>
         <!-- Tag and Group Filter Chips -->
         <n-space v-if="selectedTagFilter || selectedGroupFilter" style="margin-top: 8px">
@@ -70,7 +70,7 @@
           Swap Manager
         </n-button>
         <n-button strong secondary type="info" @click="openCreateStorageModal()" class="action-btn">Create Storage</n-button>
-        <n-button strong secondary type="info" @click="openCreateThingModal()">Create Thing</n-button>
+        <n-button strong secondary type="info" title="Shortcut: n" @click="openCreateThingModal()">Create Thing</n-button>
       </n-gi>
       <n-gi span="24" class="search-things-tabs">
         <div v-if="searchType === 'things'">
@@ -88,7 +88,7 @@
 
 <script lang="ts" setup>
 import { LogOutOutline, SettingsSharp, ListSharp, PricetagsOutline, CubeOutline, ArchiveOutline } from '@vicons/ionicons5';
-import { useMessage } from "naive-ui";
+import { useMessage, type InputInst } from "naive-ui";
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LocationQueryRaw, useRoute, useRouter } from 'vue-router';
@@ -125,6 +125,31 @@ const showCreateThingModal = ref(false);
 const showCreateStorageModal = ref(false);
 const showSwapManagerModal = ref(false);
 
+const searchInputRef = ref<InputInst | null>(null);
+
+// Things load while the user is still typing, so the first search does not wait for them
+const prepareSearch = () => {
+  if (searchType.value === 'things') thingStore.loadAllThings();
+};
+
+// "/" jumps to the search and "n" starts a new thing, unless the key is meant for a
+// field or for a modal that is already open
+const handleShortcut = (e: KeyboardEvent) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const target = e.target as HTMLElement;
+  if (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+  if (document.querySelector('.n-modal')) return;
+
+  if (e.key === '/') {
+    e.preventDefault();
+    searchInputRef.value?.focus();
+    searchInputRef.value?.select();
+  } else if (e.key === 'n') {
+    e.preventDefault();
+    openCreateThingModal();
+  }
+};
+
 const searchType = ref((route.params.view as string) || 'things');
 
 const toggleSearchType = () => {
@@ -140,7 +165,7 @@ const filterMode = ref<'tag' | 'group'>('tag');
 
 
 
-const searchPlaceholder = computed(() => searchType.value === 'things' ? 'Search Things by Name or Tag...' : 'Search Storages...');
+const searchPlaceholder = computed(() => searchType.value === 'things' ? 'Search by name, tag, description or location (press /)' : 'Search Storages...');
 
 onMounted(async () => {
   // If there's a tag in the URL, fetch its group info
@@ -152,6 +177,9 @@ onMounted(async () => {
   }
   search();
 })
+
+onMounted(() => window.addEventListener('keydown', handleShortcut));
+onBeforeUnmount(() => window.removeEventListener('keydown', handleShortcut));
 
 const handleSignOut = async () => {
   try {
@@ -207,16 +235,16 @@ const search = async () => {
     } else if (filterMode.value === 'group' && selectedGroupFilter.value) {
       searchTag = `group:${selectedGroupFilter.value.name}`;
     }
-    await thingStore.searchThings(searchValue.value, searchTag);
+    thingStore.searchThings(searchValue.value, searchTag);
   }
   else if(searchType.value === 'storages') {
     await storageStore.searchStorages(searchValue.value);
   }
 }
 
-// Searching as the user types, but only once they pause: Things queries Firestore on
-// every search, so a query per keystroke would be both slow and expensive
-const SEARCH_DEBOUNCE_MS = 300;
+// Searching runs in memory, so the pause only has to be long enough to skip redrawing
+// the list and rewriting the URL in the middle of a word
+const SEARCH_DEBOUNCE_MS = 150;
 const debouncedSearch = debounce(() => search(), SEARCH_DEBOUNCE_MS);
 
 // Enter and the Search button are explicit, so they skip the wait
