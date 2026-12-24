@@ -20,8 +20,14 @@ export const useUserStore = defineStore('user', () => {
         return 'Guest';
     });
 
+    // main.ts and the router guard both call this; they have to share one listener
+    // and one promise, or each navigation registers another auth subscription
+    let authReady: Promise<void> | null = null;
+
     const initializeAuth = () => {
-        return new Promise<void>((resolve) => {
+        if (authReady) return authReady;
+
+        authReady = new Promise<void>((resolve) => {
             onAuthStateChanged(auth, (firebaseUser) => {
                 if (firebaseUser) {
                     user.value = firebaseUser;
@@ -37,6 +43,10 @@ export const useUserStore = defineStore('user', () => {
                         authMode.value = 'test';
                     } else {
                         user.value = null;
+                        // Clearing this unbinds every collection; leaving the old uid
+                        // here is what kept the previous account's data on screen when
+                        // the session ended outside signOut (other tab, expired token)
+                        userId.value = '';
                         authMode.value = null;
                     }
                 }
@@ -44,6 +54,8 @@ export const useUserStore = defineStore('user', () => {
                 resolve();
             });
         });
+
+        return authReady;
     };
 
     const signInWithGoogle = async () => {

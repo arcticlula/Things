@@ -1,10 +1,12 @@
 <template>
   <n-config-provider :theme="darkTheme">
     <n-message-provider>
-      <n-global-style />
-      <div class="body">
-        <router-view />
-      </div>
+      <n-dialog-provider>
+        <n-global-style />
+        <div class="body">
+          <router-view />
+        </div>
+      </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
 </template>

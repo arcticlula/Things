@@ -29,7 +29,7 @@
             v-for="tag in thing.tags" 
             :key="tag.id" 
             :bordered="false" 
-            type="info" 
+            :color="getTagColorHelper(tag)"
             size="small"
             class="tags"
             style="cursor: pointer"
@@ -41,13 +41,38 @@
         <div v-else>None</div>
       </div>
     </n-gi>
+
+    <!-- Storage Locations -->
+    <n-gi :span="isWide ? '24 m:24' : '24'">
+      <div class="info-locations" :class="{ 'info-locations-stacked': !isWide }">
+        <div class="label"><n-text type="warning">Locations</n-text></div>
+        <n-space :y-gap="8" v-if="thing?.storages && thing.storages?.length > 0" size="small" style="margin-top: 4px">
+          <n-tag 
+            v-for="(storage, index) in thing.storages" 
+            :key="storage.id" 
+            :bordered="false" 
+            :type="selectedStorageIndex === index ? 'success' : 'info'"
+            size="small"
+            class="tags"
+            :style="thing.storages.length > 1 ? 'cursor: pointer' : ''"
+            @click="thing.storages.length > 1 ? selectStorage(index as number) : null"
+          >
+            {{ getStoragePath(storage) }}
+          </n-tag>
+        </n-space>
+        <div v-else>None</div>
+      </div>
+    </n-gi>
   </n-grid>
 </template>
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { useRoute, useRouter } from 'vue-router';
+import { watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { getTagColorHelper } from '../../utils/tag.utils';
 
+import { IStorage } from '../../models/storage.model';
 import { useThingStore } from '../../stores/thing';
 
 interface Props {
@@ -62,11 +87,34 @@ const thingStore = useThingStore();
 const { thing } = storeToRefs(thingStore);
 
 const router = useRouter();
-const route = useRoute();
+
+const selectedStorageIndex = defineModel<number>({ default: 0 });
 
 const handleTagClick = (tagName: string) => {
-  router.push({ query: { ...route.query, q: tagName, exact: 'true' } });
+  router.push({ query: { tag: tagName, exact: 'true' } });
 };
+
+const selectStorage = (index: number) => {
+  selectedStorageIndex.value = index;
+};
+
+const getStoragePath = (storage: IStorage): string => {
+  if (!storage) return 'Unknown';
+  
+  const parts: string[] = [];
+  
+  parts.push(storage.name || 'Unknown');
+  
+  if (storage.parent?.name) {
+    parts.unshift(storage.parent.name);
+  }
+  
+  return parts.join(' → ');
+};
+
+watch(thing, () => {
+  selectedStorageIndex.value = 0;
+});
 
 </script>
 
@@ -88,6 +136,17 @@ const handleTagClick = (tagName: string) => {
 .info-tags-stacked
   border-left: none
   padding-left: 0
+  margin-bottom: 12px
+
+.info-locations
+  border-top: 1px solid rgba(255, 255, 255, 0.1)
+  padding-top: 12px
+  margin-top: 12px
+
+.info-locations-stacked
+  border-top: none
+  padding-top: 0
+  margin-top: 0
 
 .label
   margin-bottom: 4px
@@ -101,4 +160,5 @@ const handleTagClick = (tagName: string) => {
   .info-tags
     border-left: none
     padding-left: 0
+
 </style>

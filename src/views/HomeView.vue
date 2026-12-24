@@ -4,8 +4,11 @@
       Things
     </n-gradient-text>
     <n-space align="center">
-      <n-button size="small" strong secondary type="info" style="margin-right: 24px" @click="router.push('/unassigned')">
+      <n-button size="small" strong secondary type="info" style="margin-right: 12px" @click="router.push('/unassigned')">
         <template #icon><n-icon :component="ListSharp"></n-icon></template> List Unassigned
+      </n-button>
+      <n-button size="small" strong secondary type="success" style="margin-right: 24px" @click="router.push('/tags')">
+        <template #icon><n-icon :component="PricetagsOutline"></n-icon></template> Manage Tags
       </n-button>
       <n-text class="user-display">{{ userStore.displayName }}</n-text>
       <div class="user-avatar" v-if="userStore.user?.photoURL">
@@ -23,15 +26,50 @@
     <n-grid cols="24" item-responsive responsive="screen">
       <n-gi span="11">
         <n-input-group>
-          <n-select v-model:value="searchType" class="search-type-select" :options="searchOptions" @update:value="search"/>
-          <n-input v-model:value="searchValue" type="text" :placeholder="searchPlaceholder" @keyup.enter="search" clearable />
+          <n-button @click="toggleSearchType" style="width: 120px" icon-placement="right">
+            {{ searchType === 'things' ? 'Things' : 'Storages' }}
+            <template #icon>
+              <n-icon>
+                <CubeOutline v-if="searchType === 'things'" />
+                <ArchiveOutline v-else />
+              </n-icon>
+            </template>
+          </n-button>
+          <n-input v-model:value="searchValue" type="text" :placeholder="searchPlaceholder" @keyup.enter="searchNow" clearable />
         </n-input-group>
+        <!-- Tag and Group Filter Chips -->
+        <n-space v-if="selectedTagFilter || selectedGroupFilter" style="margin-top: 8px">
+          <n-tag 
+            v-if="selectedGroupFilter"
+            :bordered="false" 
+            :type="filterMode === 'group' ? 'info' : 'default'"
+            :color="filterMode === 'group' ? getTagColorHelper(selectedGroupFilter) : undefined"
+            @click="toggleFilterMode"
+            style="cursor: pointer"
+          >
+            {{ selectedGroupFilter.name }}
+          </n-tag>
+          <n-tag 
+            v-if="selectedTagFilter"
+            :bordered="false" 
+            :type="filterMode === 'tag' ? 'info' : 'default'" 
+            closable 
+            @close="clearTagFilter"
+            @click="toggleFilterMode"
+            style="cursor: pointer"
+          >
+            {{ selectedTagFilter }}
+          </n-tag>
+        </n-space>
       </n-gi>
-      <n-gi span="4" offset="1">
-          <n-button type="primary" secondary @click="search">Search</n-button>
+      <n-gi span="2" class="search-button">
+          <n-button type="primary" secondary @click="searchNow">Search</n-button>
       </n-gi>
-      <n-gi span="7" offset="1" class="action-buttons">
-        <n-button strong secondary type="info" @click="openCreateStorageModal()" class="create-storage-btn">Create Storage</n-button>
+      <n-gi span="10" offset="1" class="action-buttons">
+        <n-button strong secondary type="success" @click="showSwapManagerModal = true" class="action-btn">
+          Swap Manager
+        </n-button>
+        <n-button strong secondary type="info" @click="openCreateStorageModal()" class="action-btn">Create Storage</n-button>
         <n-button strong secondary type="info" @click="openCreateThingModal()">Create Thing</n-button>
       </n-gi>
       <n-gi span="24" class="search-things-tabs">
@@ -45,28 +83,38 @@
 
   <CreateThingModal v-if="showCreateThingModal" v-model:showModal="showCreateThingModal"></CreateThingModal>
   <CreateStorageModal v-if="showCreateStorageModal" v-model:showModal="showCreateStorageModal"></CreateStorageModal>
+  <SwapManagerModal v-if="showSwapManagerModal" v-model:showModal="showSwapManagerModal"></SwapManagerModal>
 </template>
 
 <script lang="ts" setup>
-import { LogOutOutline, SettingsSharp, ListSharp } from '@vicons/ionicons5';
+import { LogOutOutline, SettingsSharp, ListSharp, PricetagsOutline, CubeOutline, ArchiveOutline } from '@vicons/ionicons5';
 import { useMessage } from "naive-ui";
 import { storeToRefs } from 'pinia';
-import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { LocationQueryRaw, useRoute, useRouter } from 'vue-router';
 
+import SwapManagerModal from "../components/Storage/Modal/SwapManagerModal.vue";
 import StoragesView from "../views/StoragesView.vue";
 import ThingsView from "../views/ThingsView.vue";
 
 import { useStorageStore } from '../stores/storage';
 import { useThingStore } from '../stores/thing';
 import { useUserStore } from '../stores/user';
+import { useTagStore } from '../stores/tag';
+import { getTagColorHelper } from '../utils/tag.utils';
+import { debounce } from '../utils/function.utils';
+import { ITagGroup } from '../models/tag.model';
+import tagService from '../services/tag.service';
 
 const thingStore = useThingStore();
 const storageStore = useStorageStore();
 const userStore = useUserStore();
+const tagStore = useTagStore();
 
 const { thingId } = storeToRefs(thingStore);
 const { storageId } = storeToRefs(storageStore);
+const { tags } = storeToRefs(tagStore);
+const { userId } = storeToRefs(userStore);
 
 const message = useMessage();
 const route = useRoute();
@@ -75,18 +123,33 @@ const router = useRouter();
 // State variables
 const showCreateThingModal = ref(false);
 const showCreateStorageModal = ref(false);
+const showSwapManagerModal = ref(false);
 
 const searchType = ref((route.params.view as string) || 'things');
-const searchValue = ref((route.query.q as string) || '');
 
-const searchOptions = ref([
-  { label: 'Things',  value: 'things'},
-  { label: 'Storages', value: 'storages' }
-]);
+const toggleSearchType = () => {
+  searchType.value = searchType.value === 'things' ? 'storages' : 'things';
+  searchNow();
+};
+const searchValue = ref((route.query.q as string) || '');
+// What search() last ran with, so typing that lands back on it does not re-query
+let lastSearchedValue = searchValue.value;
+const selectedTagFilter = ref((route.query.tag as string) || '');
+const selectedGroupFilter = ref<ITagGroup | null>(null);
+const filterMode = ref<'tag' | 'group'>('tag');
+
+
 
 const searchPlaceholder = computed(() => searchType.value === 'things' ? 'Search Things by Name or Tag...' : 'Search Storages...');
 
-onMounted(() => {
+onMounted(async () => {
+  // If there's a tag in the URL, fetch its group info
+  if (selectedTagFilter.value) {
+    const tag = await tagService.getTagByExactName(userId.value, selectedTagFilter.value);
+    if (tag && tag.group) {
+      selectedGroupFilter.value = tag.group;
+    }
+  }
   search();
 })
 
@@ -101,24 +164,73 @@ const handleSignOut = async () => {
   }
 };
 
+const toggleFilterMode = () => {
+  if (filterMode.value === 'tag') {
+    filterMode.value = 'group';
+  } else {
+    filterMode.value = 'tag';
+  }
+  searchNow();
+};
+
+const clearTagFilter = async () => {
+  selectedTagFilter.value = '';
+  selectedGroupFilter.value = null;
+  filterMode.value = 'tag';
+  const newQuery = { ...route.query };
+  delete newQuery.tag;
+  delete newQuery.exact;
+  await router.push({ query: newQuery });
+  searchNow();
+};
+
 const search = async () => {
-  if (searchValue.value !== route.query.q) {
-    if (searchValue.value) {
-        // Remove exact flag when user types in search box
-        await router.push({ query: { q: searchValue.value } });
-    } else {
-        await router.push({ query: {} });
-    }
+  lastSearchedValue = searchValue.value;
+
+  const newQuery: LocationQueryRaw = {q: '', tag: '', exact: ''};
+  if (searchValue.value) {
+    newQuery.q = searchValue.value;
+  }
+  if (selectedTagFilter.value) {
+    newQuery.tag = selectedTagFilter.value;
+    newQuery.exact = 'true';
+  }
+  
+  if (JSON.stringify(newQuery) !== JSON.stringify(route.query)) {
+    await router.replace({ query: newQuery });
   }
 
   if(searchType.value === 'things') {
-    const exactTag = route.query.exact === 'true';
-    await thingStore.searchThings(searchValue.value, exactTag);
+    let searchTag = '';
+    if (filterMode.value === 'tag' && selectedTagFilter.value) {
+      searchTag = selectedTagFilter.value;
+    } else if (filterMode.value === 'group' && selectedGroupFilter.value) {
+      searchTag = `group:${selectedGroupFilter.value.name}`;
+    }
+    await thingStore.searchThings(searchValue.value, searchTag);
   }
   else if(searchType.value === 'storages') {
     await storageStore.searchStorages(searchValue.value);
   }
 }
+
+// Searching as the user types, but only once they pause: Things queries Firestore on
+// every search, so a query per keystroke would be both slow and expensive
+const SEARCH_DEBOUNCE_MS = 300;
+const debouncedSearch = debounce(() => search(), SEARCH_DEBOUNCE_MS);
+
+// Enter and the Search button are explicit, so they skip the wait
+const searchNow = () => {
+  debouncedSearch.cancel();
+  search();
+};
+
+watch(searchValue, (value) => {
+  // A route change sets the value and searches itself; no need to repeat it
+  if (value !== lastSearchedValue) debouncedSearch();
+});
+
+onBeforeUnmount(() => debouncedSearch.cancel());
 
 const openCreateStorageModal = () => {
   showCreateStorageModal.value = true;
@@ -139,11 +251,18 @@ watch(
   (newView) => {
     if (newView && newView !== searchType.value) {
       searchType.value = newView as string;
+      
       thingId.value = 'xixi';
-      storageId.value = 'xixi';
+
+      const sid = route.query.sid as string;
+      if (sid) {
+        storageId.value = sid;
+      } else {
+        storageId.value = 'xixi';
+      }
 
       searchValue.value = !route.query.q ? '' : route.query.q as string;
-      search();
+      searchNow();
     }
   }
 );
@@ -153,7 +272,31 @@ watch(
   (newQ) => {
     if (newQ !== searchValue.value) {
       searchValue.value = (newQ as string) || '';
-      search();
+      searchNow();
+    }
+  }
+);
+
+watch(
+  () => route.query.tag,
+  async (newTag) => {
+    if (newTag !== selectedTagFilter.value) {
+      selectedTagFilter.value = (newTag as string) || '';
+      
+      // Find the tag and its group
+      if (selectedTagFilter.value) {
+        await tagStore.searchTags(''); // Ensure tags are loaded
+        const tag = tags.value.find(t => t.name === selectedTagFilter.value);
+        if (tag && tag.group) {
+          selectedGroupFilter.value = tag.group;
+        } else {
+          selectedGroupFilter.value = null;
+        }
+      } else {
+        selectedGroupFilter.value = null;
+      }
+      
+      searchNow();
     }
   }
 );
@@ -172,13 +315,13 @@ watch(
 .search-things-tabs
   margin-top: 16px
 
-.search-type-select
-  width: 150px
-
 .action-buttons
   justify-self: self-end
 
-.create-storage-btn
+.search-button
+  justify-self: center
+
+.action-btn
   margin-right: 4px
 
 .user-display

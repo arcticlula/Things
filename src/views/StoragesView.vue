@@ -11,15 +11,37 @@
           <div class="search-storages-card-header">
             <StorageBreadcrumb />
             <div>
-              <n-button v-if="storage?.type === 'drawer'" text @click="openSwapStorageModal" style="margin-right: 8px"><n-icon :component="ArrowsHorizontal" /></n-button>
-              <n-button v-if="storage" text @click="openStorageUpdateModal(storage?.type)"><n-icon :component="Edit" /></n-button>
+              <n-button v-if="storage && isSwappableType(storage.type)" quaternary size="small" @click="openSwapStorageModal" style="margin-right: 8px">
+                <template #icon><n-icon :component="ArrowsHorizontal" /></template>
+                Swap
+              </n-button>
+              <n-button v-if="storage && ['cabinet', 'organizer', 'box'].includes(storage.type)" quaternary size="small" @click="openCloneStorageModal" style="margin-right: 8px">
+                <template #icon><n-icon :component="Copy" /></template>
+                Clone
+              </n-button>
+              <n-button v-if="storage" quaternary size="small" @click="openStorageUpdateModal(storage?.type)" style="margin-right: 8px">
+                <template #icon><n-icon :component="Edit" /></template>
+                Edit
+              </n-button>
+              <n-button v-if="storage && ['cabinet', 'organizer', 'box'].includes(storage.type)" quaternary size="small" type="error" @click="showDeleteStorageModal = true">
+                <template #icon><n-icon :component="TrashCan" /></template>
+                Delete
+              </n-button>
             </div>
           </div>
           <div class="search-storages-details">
-            <div class="search-storages-details-canvas" :style="{ 'min-width': canvasMinWidth + 'px' }">
-              <CanvasBox v-if="storage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="storage"/>
-              <CanvasCabinet v-else-if="storage?.type === 'cabinet' || storage?.type === 'drawer'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedCabinet" :selectedId="selectedDrawerId" canSelect @selected="handleSelected"/>
-              <CanvasOrganizer v-else-if="storage?.type === 'organizer' || storage?.type === 'slot'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedOrganizer" :selectedId="selectedSlotId" canSelect @selected="handleSelected"/>
+            <div class="search-storages-details-canvas">
+              <CanvasNavigation 
+                :storageId="storageId"
+                :allStorages="(storagesAll as IStorage[])"
+                @navigate="handleNavigate"
+              >
+                <div class="search-storages-details-canvas-content">
+                  <CanvasBox v-if="storage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="storage"/>
+                  <CanvasCabinet v-else-if="storage?.type === 'cabinet' || storage?.type === 'drawer'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedCabinet" :selectedId="selectedDrawerId" canSelect @selected="handleSelected"/>
+                  <CanvasOrganizer v-else-if="storage?.type === 'organizer' || storage?.type === 'slot'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedOrganizer" :selectedId="selectedSlotId" canSelect @selected="handleSelected"/>
+                </div>
+              </CanvasNavigation>
             </div>
             <div class="search-storages-details-description">
               <StorageDescription></StorageDescription>
@@ -33,47 +55,46 @@
   <UpdateCabinetModal v-if="showUpdateCabinetModal" v-model:showModal="showUpdateCabinetModal" />
   <UpdateOrganizerModal v-if="showUpdateOrganizerModal" v-model:showModal="showUpdateOrganizerModal" />
   <SwapStorageModal :currentStorageId="currentStorageId" v-if="showSwapStorageModal" v-model:showModal="showSwapStorageModal" />
+  <CreateStorageModal v-if="showCreateStorageModal" v-model:showModal="showCreateStorageModal" :cloneFrom="storageToClone" />
+  <DeleteStorageModal v-model:show="showDeleteStorageModal" :storage="(storage as IStorage)" />
 </template>
 
 <script lang="ts" setup>
-import Edit from '@vicons/carbon/Edit';
 import ArrowsHorizontal from '@vicons/carbon/ArrowsHorizontal';
+import Copy from '@vicons/carbon/Copy';
+import Edit from '@vicons/carbon/Edit';
+import TrashCan from '@vicons/carbon/TrashCan';
 import { storeToRefs } from 'pinia';
-import { ref, watch, onBeforeUnmount, computed } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 
 import CanvasCabinet from '../components/Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../components/Canvas/CanvasOrganizer.vue';
+import CanvasNavigation from '../components/Canvas/CanvasNavigation.vue';
 
+import CreateStorageModal from '../components/Storage/Modal/CreateStorageModal.vue';
+import DeleteStorageModal from '../components/Storage/Modal/DeleteStorageModal.vue';
 import StorageBreadcrumb from '../components/Storage/StorageBreadcrumb.vue';
 
-import { IType, IStorage } from '../models/storage.model';
+import { IStorage, IType } from '../models/storage.model';
 import { useStorageStore } from '../stores/storage';
-import { hydrateCabinet, getSelectedDrawerId, hydrateOrganizer, getSelectedSlotId } from '../utils/storage.utils';
 import { calculateCanvasDimensions } from '../utils/canvas.utils';
+import { getSelectedDrawerId, getSelectedSlotId, hydrateCabinet, hydrateOrganizer, isSwappableType } from '../utils/storage.utils';
 
 const storageStore = useStorageStore();
-const { storage, storageId, storagePending, storagesAll } = storeToRefs(storageStore);
+const { storage, storageId, storagesAll } = storeToRefs(storageStore);
 const currentStorageId = ref<string | null>(null);
 
 const showUpdateBoxModal = ref(false);
 const showUpdateCabinetModal = ref(false);
 const showUpdateOrganizerModal = ref(false);
 const showSwapStorageModal = ref(false);
+const showCreateStorageModal = ref(false);
+const showDeleteStorageModal = ref(false);
+
+const storageToClone = ref<IStorage | null>(null);
 
 const maxCanvasWidth = 500;
 const maxCanvasHeight = 450;
-
-const canvasDimensions = computed(() => {
-  return calculateCanvasDimensions(storage.value, maxCanvasWidth, maxCanvasHeight);
-});
-
-const canvasWidth = computed(() => canvasDimensions.value.width);
-const canvasHeight = computed(() => canvasDimensions.value.height);
-const canvasMinWidth = computed(() => canvasWidth.value < 300 ? 300 : canvasWidth.value);
-
-const isWide = computed(() => canvasWidth.value > canvasHeight.value);
-
-const storageBreadcrumbRef = ref<InstanceType<typeof StorageBreadcrumb> | null>(null);
 
 const hydratedCabinet = computed(() => {
   return hydrateCabinet(storage.value, storagesAll.value as IStorage[]);
@@ -82,6 +103,19 @@ const hydratedCabinet = computed(() => {
 const hydratedOrganizer = computed(() => {
   return hydrateOrganizer(storage.value, storagesAll.value as IStorage[]);
 });
+
+// Sized from the container actually being drawn. Measuring the selected storage instead
+// means measuring a drawer's `parent` reference, which VueFire resolves a beat later —
+// the canvas would be laid out at the fallback size, painted, and then resized under the
+// finished drawing.
+const canvasDimensions = computed(() => {
+  return calculateCanvasDimensions(hydratedCabinet.value || hydratedOrganizer.value || storage.value, maxCanvasWidth, maxCanvasHeight);
+});
+
+const canvasWidth = computed(() => canvasDimensions.value.width);
+const canvasHeight = computed(() => canvasDimensions.value.height);
+
+const isWide = computed(() => canvasWidth.value > canvasHeight.value);
 
 const selectedDrawerId = computed(() => {
   return getSelectedDrawerId(storage.value);
@@ -112,15 +146,18 @@ const openSwapStorageModal = () => {
   showSwapStorageModal.value = true;
 }
 
+const openCloneStorageModal = () => {
+  storageToClone.value = storage.value;
+  showCreateStorageModal.value = true;
+}
+
 const handleSelected = (id: string) => {
   storageId.value = id;
 }
 
-watch(storagePending, async (pending) => {
-  if (!pending && storage.value) {
-    storageBreadcrumbRef.value?.recreatePath();
-  }
-});
+const handleNavigate = (id: string) => {
+  storageId.value = id;
+};
 
 onBeforeUnmount(() => {
   storageId.value = '';
@@ -160,6 +197,11 @@ onBeforeUnmount(() => {
     display: flex
     justify-content: center
     margin: 24px 8px 0 2px
+
+  .search-storages-details-canvas-content
+    display: flex
+    justify-content: center
+    align-items: center
 
   .search-storages-details-description
     width: 100%

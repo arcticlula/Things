@@ -12,7 +12,8 @@
           size="medium"
           block
           @click="handleGoogleSignIn"
-          :loading="isLoading"
+          :loading="loadingAction === 'google'"
+          :disabled="loadingAction !== null && loadingAction !== 'google'"
           class="google-btn"
         >
           <template #icon>
@@ -28,7 +29,8 @@
           size="large"
           block
           @click="handleGuestMode"
-          :loading="isLoading"
+          :loading="loadingAction === 'guest'"
+          :disabled="loadingAction !== null && loadingAction !== 'guest'"
           class="guest-btn"
         >
           <template #icon>
@@ -43,7 +45,8 @@
           size="medium"
           block
           @click="handleTestMode"
-          :loading="isLoading"
+          :loading="loadingAction === 'test'"
+          :disabled="loadingAction !== null && loadingAction !== 'test'"
           class="test-btn"
         >
           <template #icon>
@@ -67,13 +70,13 @@ const router = useRouter();
 const message = useMessage();
 const userStore = useUserStore();
 
-const isLoading = ref(false);
+const loadingAction = ref<string | null>(null);
 const isLocalhost = computed(() => {
   return window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 });
 
 const handleGoogleSignIn = async () => {
-  isLoading.value = true;
+  loadingAction.value = 'google';
   try {
     await userStore.signInWithGoogle();
     message.success('Signed in successfully!');
@@ -82,12 +85,12 @@ const handleGoogleSignIn = async () => {
     message.error('Failed to sign in');
     console.error('Google sign-in error');
   } finally {
-    isLoading.value = false;
+    loadingAction.value = null;
   }
 };
 
 const handleGuestMode = async () => {
-  isLoading.value = true;
+  loadingAction.value = 'guest';
   try {
     await userStore.signInGuest();
     message.info('Entered guest mode');
@@ -96,12 +99,12 @@ const handleGuestMode = async () => {
     message.error('Failed to enter guest mode');
     console.error('Guest mode error');
   } finally {
-    isLoading.value = false;
+    loadingAction.value = null;
   }
 };
 
 const handleTestMode = async () => {
-  isLoading.value = true;
+  loadingAction.value = 'test';
   try {
     await userStore.signInTest();
     message.info('Entered test mode');
@@ -110,7 +113,7 @@ const handleTestMode = async () => {
     message.error('Failed to enter test mode');
     console.error('Test mode error');
   } finally {
-    isLoading.value = false;
+    loadingAction.value = null;
   }
 };
 </script>

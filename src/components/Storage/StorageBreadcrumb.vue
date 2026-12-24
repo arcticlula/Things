@@ -1,6 +1,6 @@
 <template>
   <n-breadcrumb separator=">" v-if="storageId">
-    <n-breadcrumb-item v-for="bc in breadcrumbs" :key="bc.id" :class="{'breadcrumb-selected': (bc.id === storageId)}" @click="goToStorage(bc.id)" :clickable="!readonly">
+    <n-breadcrumb-item v-for="bc in breadcrumbs" :key="bc.id" :class="{'breadcrumb-selected': (bc.id === storageId)}" @click="goToStorage(bc.id)" clickable>
       {{ bc.name }}
     </n-breadcrumb-item>
   </n-breadcrumb>
@@ -9,10 +9,12 @@
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 
 import { IStorage } from '../../models/storage.model';
 import { useStorageStore } from '../../stores/storage';
+import router from '../../router';
+
 
 const props = defineProps<{
     readonly?: boolean;
@@ -22,7 +24,14 @@ const props = defineProps<{
 const storageStore = useStorageStore();
 const { storageId: stgId, storagesAll } = storeToRefs(storageStore);
 
-const breadcrumbs = ref([] as { id: string; name: string }[]);
+// A computed, not a watched ref: VueFire fills the collection by mutating the array and
+// the documents in it, never by replacing the ref, so a shallow watch on it fires once at
+// startup and then never again — leaving the path pointing at the container a swapped
+// drawer used to sit in. A computed tracks the writes themselves.
+const breadcrumbs = computed(() => {
+  if (!storageId.value || !storagesAll.value) return [];
+  return buildPathToStorage(storageId.value, storagesAll.value as IStorage[]);
+});
 
 const storageId = computed({
   get() {
@@ -83,31 +92,17 @@ const buildPathToStorage = (storageId: string | null, storages: IStorage[]) => {
 };
 
 const goToStorage = (id: string) => {
-  if (props.readonly) return;
+  if (props.readonly) {
+    navigateToStorage(id);
+    return;
+  }
   storageId.value = id;
 }
 
-const recreatePath = () => {
-    if(!storageId.value) {
-        breadcrumbs.value = [];
-        return;
-    }
-    // Optimization to avoid recalc if already correct? Removed for safety when storageId changes
-    if (storagesAll.value) breadcrumbs.value = buildPathToStorage(storageId.value, storagesAll.value as IStorage[]);
+const navigateToStorage = (id: string) => {
+  router.push({ name: 'home', params: { view: 'storages' }, query: { sid: id } });
 }
 
-watch(storageId, () => {
-  recreatePath();
-});
-
-watch(storagesAll, () => {
-    recreatePath();
-}, { immediate: true });
-
-
-defineExpose({
-  recreatePath
-});
 </script>
 <style scoped lang="sass">
 :deep(.n-breadcrumb-item:last-child .n-breadcrumb-item__link)

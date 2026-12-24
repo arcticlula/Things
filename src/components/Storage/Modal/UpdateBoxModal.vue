@@ -16,7 +16,7 @@
             <n-select v-model:value="formValue.material" placeholder="Select material of storage" :options="materialOptions" @update:value="handleMaterialChange" />
           </n-form-item-gi>
           <n-form-item-gi span="14" offset="1" label="Color">
-            <n-color-picker v-model:value="formValue.color" :show-alpha="false" @update:value="drawStorage" :modes="['hex']" />
+            <n-color-picker v-model:value="formValue.color" :show-alpha="false" @update:value="drawStorage" :modes="['hex']" :swatches="boxColors" />
           </n-form-item-gi>
           <n-form-item-gi span="6" label="Width" >
             <n-input-number v-model:value="formValue.x_units" min="1" @update:value="drawStorage" />
@@ -51,6 +51,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
 import { IBox, IDrawBox, IStorageThings, IUpdateBox, IUpdateBoxForm } from "../../../models/storage.model";
 import { useStorageStore } from '../../../stores/storage';
+
 import CanvasBox from "../../Canvas/CanvasBox.vue";
 
 const props = defineProps<{
@@ -66,7 +67,7 @@ const canvasBoxRef = ref<InstanceType<typeof CanvasBox> | null>(null);
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storage } = storeToRefs(storageStore);
+const { storage, boxColors } = storeToRefs(storageStore);
 
 const modalWidth = ref("90%");
 
@@ -122,9 +123,9 @@ const storageOptions = computed(() => {
   return temp.sort((a: { label: string; }, b: { label: string; }) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));;
 });
 
-onMounted(() => {
+onMounted(async () => {
   updateModalWidth();
-
+  await storageStore.loadBoxColors();
   drawStorage();
   window.addEventListener("resize", updateModalWidth);
 });
@@ -182,6 +183,11 @@ const updateStorage = async (e: MouseEvent) => {
 
   try {
     await storageStore.updateStorageBox(box);
+    
+    if (formValue.value.color) {
+      await storageStore.saveBoxColor(formValue.value.color);
+    }
+    
     message.success('Box updated successfully.');
     closeModal();
 

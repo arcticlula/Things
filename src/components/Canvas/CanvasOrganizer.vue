@@ -8,6 +8,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 
 import { IDrawOrganizer } from '../../models/storage.model';
+import { drawCellLabel } from '../../utils/canvas.utils';
 
 const props = defineProps<{
   c_width: number;
@@ -17,7 +18,7 @@ const props = defineProps<{
   selectedId?: string | null;
 }>();
 
-const emit = defineEmits(['selected']);
+const emit = defineEmits(['selected', 'dblselected']);
 
 const organizerWidth = computed(() => props.c_width);
 const organizerHeight = computed(() => props.c_height);
@@ -31,6 +32,7 @@ onMounted(() => {
   if (canvas.value) {
     context.value = canvas.value.getContext('2d');
     canvas.value.addEventListener('click', handleClick);
+    canvas.value.addEventListener('dblclick', handleDblClick);
     draw();
   }
 });
@@ -38,12 +40,14 @@ onMounted(() => {
 onUnmounted(() => {
   if (canvas.value) {
     canvas.value.removeEventListener('click', handleClick);
+    canvas.value.removeEventListener('dblclick', handleDblClick);
   }
 });
 
-watch(() => [props.storage, props.selectedId], () => {
+// See CanvasCabinet: a size change clears the canvas, so it has to repaint
+watch(() => [props.storage, props.selectedId, props.c_width, props.c_height], () => {
   draw();
-});
+}, { flush: 'post' });
 
 const draw = (org?: IDrawOrganizer) => {
   if (!canvas.value) return;
@@ -165,23 +169,14 @@ const draw = (org?: IDrawOrganizer) => {
       
       // Draw the slot name with sticker
       if (slot.name) {
-        ctx.font = "13px Arial";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const textWidth = ctx.measureText(slot.name).width;
-        const stickerWidth = textWidth + 10;
-        const stickerHeight = 16;
-
-        const stickerX = slotX + (actualWidth - stickerWidth) / 2;
-        const stickerY = slotY + (actualHeight - stickerHeight) / 2;
-
-        // Draw sticker background
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(stickerX, stickerY, stickerWidth, stickerHeight);
-
-        // Draw text
-        ctx.fillStyle = "#000000";
-        ctx.fillText(slot.name, slotX + actualWidth / 2, slotY + actualHeight / 2);
+        drawCellLabel(ctx, {
+          x: slotX,
+          y: slotY,
+          width: actualWidth,
+          height: actualHeight,
+          name: slot.name,
+          count: slot.things ? slot.things.length : 0,
+        });
       }
     });
 
@@ -198,7 +193,18 @@ const draw = (org?: IDrawOrganizer) => {
 
 const handleClick = (event: MouseEvent) => {
   if(props.canSelect === false || !drawnOrganizer.value) return;
-  if (!canvas.value || !context.value) return;
+  const id = getSlotIdAtPosition(event);
+  if (id) emit('selected', id);
+};
+
+const handleDblClick = (event: MouseEvent) => {
+  if (!drawnOrganizer.value) return;
+  const id = getSlotIdAtPosition(event);
+  if (id) emit('dblselected', id);
+};
+
+const getSlotIdAtPosition = (event: MouseEvent): string | null => {
+  if (!canvas.value || !context.value || !drawnOrganizer.value) return null;
 
   const rect = canvas.value.getBoundingClientRect();
   const x = event.clientX - rect.left;
@@ -206,7 +212,6 @@ const handleClick = (event: MouseEvent) => {
 
   const organizer = drawnOrganizer.value;
   
-  // Calculate the same dimensions as in draw()
   const ratio = organizer.ratio || 1.0;
   const widthIfScaledByHeight = organizer.x_units * (organizerHeight.value / organizer.y_units) * ratio;
   
@@ -230,17 +235,17 @@ const handleClick = (event: MouseEvent) => {
   const startX = (organizerWidth.value - totalDrawnWidth) / 2;
   const startY = (organizerHeight.value - totalDrawnHeight) / 2;
 
-  // Loop through slots and check if the click is inside one
-  organizer.slots?.forEach(async (slot) => {
+  for (const slot of (organizer.slots || [])) {
     const slotX = startX + slot.x_pos * slotWidth;
     const slotY = startY + slot.y_pos * slotHeight;
     const actualWidth = slot.x_units * slotWidth;
     const actualHeight = slot.y_units * slotHeight;
 
     if (x >= slotX && x <= slotX + actualWidth && y >= slotY && y <= slotY + actualHeight) {
-      emit('selected', slot.id as string);
+      return slot.id as string;
     }
-  });
+  }
+  return null;
 };
 
 defineExpose({

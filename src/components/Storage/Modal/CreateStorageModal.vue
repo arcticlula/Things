@@ -25,17 +25,17 @@
               <n-input-number v-model:value="formValue.depth" min="1" @update:value="drawStorage"/>
             </n-form-item-gi>
             <n-form-item-gi v-if="type === 'box'" span="15" offset="1" label="Color">
-              <n-color-picker v-model:value="formValue.color" :show-alpha="false" @update:value="drawStorage" :modes="['hex']" />
+              <n-color-picker v-model:value="formValue.color" :show-alpha="false" @update:value="drawStorage" :modes="['hex']" :swatches="boxColors" />
             </n-form-item-gi>
             <n-form-item-gi v-if="type === 'box'" span="2" offset="1" label="Lid">
               <n-switch v-model:value="formValue.boxLid" @update:value="drawStorage" />
             </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="20" :label="type === 'organizer' ? 'Slot Name' : 'Drawer Name'">
+            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="21" :label="type === 'organizer' ? 'Slot Name' : 'Drawer Name'">
               <n-input v-model:value="formValue.division.name">  
                 <template v-if="formValue.autoIncrement" #suffix>{{ divisions.length + 1 }}</template>              
               </n-input>
             </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="3" offset="1" label="Auto">
+            <n-form-item-gi style="justify-self: flex-end;" v-if="type === 'cabinet' || type === 'organizer'" span="2" offset="1" label="Auto">
               <n-switch v-model:value="formValue.autoIncrement" @update:value="drawStorage" />
             </n-form-item-gi>
             <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="5" :label="type === 'organizer' ? 'Slot Width' : 'Drawer Width'">
@@ -49,7 +49,7 @@
               </n-input-number>
             </n-form-item-gi>
             <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="5" offset="1" :label="type === 'organizer' ? 'Slot Ratio' : 'Drawer Ratio'">
-              <n-input-number v-model:value="formValue.ratio" min="0.1" max="5" step="0.1" @update:value="drawStorage">
+              <n-input-number v-model:value="formValue.ratio" min="0.1" max="10" step="0.1" @update:value="drawStorage">
                 <template #suffix>w/h</template>
               </n-input-number>
             </n-form-item-gi>
@@ -95,10 +95,11 @@ import { ArrowForward, ArrowDown } from '@vicons/ionicons5';
 import type { CascaderOption, FormInst } from 'naive-ui';
 import { useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
-import { computed, nextTick, onBeforeUnmount, onMounted, Ref, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 
-import { IContainer, ICreateBox, ICreateCabinet, ICreateDivision, ICreateOrganizer, ICreateStorageForm, IDrawBox, IDrawCabinet, IDrawOrganizer, IMaterial, ITypeContainer } from '../../../models/storage.model';
+import { IBox, ICabinet, IContainer, ICreateBox, ICreateCabinet, ICreateDivision, ICreateOrganizer, ICreateStorageForm, IDrawBox, IDrawCabinet, IDrawOrganizer, IMaterial, IOrganizer, IStorage, ITypeContainer } from '../../../models/storage.model';
 import { useStorageStore } from '../../../stores/storage';
+
 import CanvasBox from '../../Canvas/CanvasBox.vue';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
@@ -106,6 +107,7 @@ import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 
 const props = defineProps<{
   showModal: boolean;
+  cloneFrom?: IStorage | null;
 }>();
 
 const emit = defineEmits<{
@@ -124,7 +126,7 @@ const canvasOrganizerRef = ref<InstanceType<typeof CanvasOrganizer> | null>(null
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storagesThings } = storeToRefs(storageStore);
+const { storagesThings, boxColors } = storeToRefs(storageStore);
 
 const modalWidth = ref('90%');
 
@@ -249,9 +251,157 @@ const storageOptions = computed(() => {
   .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 });
 
-onMounted(() => {
-  updateModalWidth();
+const resetForm = () => {
+  formValue.value = {
+    name: "",
+    description: "",
+    typeMaterial: 'cabinet-plastic',
+    x_units: 3,
+    y_units: 7,
+    ratio: 1.0,
+    parent: '',
+    depth: 2,
+    boxLid: false,
+    color: '#755C43',
+    autoIncrement: false,
+    division: {
+      name: '',
+      x_units: 1,
+      y_units: 1
+    }
+  };
+  type.value = 'cabinet';
+  material.value = 'plastic';
+  divisions.value = [];
+  divisionHistory.value = [];
+}
 
+const getLayout = (): boolean[][] => {
+  const { x_units, y_units } = formValue.value;
+  const layout = Array.from({ length: y_units }, () => Array.from({ length: x_units }, () => false));
+
+  divisions.value.forEach(({ x_pos, y_pos, x_units, y_units }) => {
+    for (let yu = 0; yu < y_units; yu++) {
+      for (let xu = 0; xu < x_units; xu++) {
+        layout[y_pos + yu][x_pos + xu] = true;
+      }
+    }
+  });
+
+  return layout;
+}
+
+const drawStorage = async () => {
+  await nextTick();
+  if(type.value === "box") {
+    const box: IDrawBox = {
+      material: material.value,
+      x_units: formValue.value.x_units,
+      y_units: formValue.value.y_units,
+      depth: formValue.value.depth,
+      lid: formValue.value.boxLid,
+      color: formValue.value.color,
+    }
+    canvasBoxRef.value?.draw(box);
+  } 
+  else if(type.value === "cabinet") {
+    const cabinet: IDrawCabinet = {
+      material: material.value,
+      ratio: formValue.value.ratio,
+      x_units: formValue.value.x_units,
+      y_units: formValue.value.y_units,
+      drawers: divisions.value
+    }
+    canvasCabinetRef.value?.draw(cabinet);
+  }
+  else if(type.value === "organizer") {
+    const organizer: IDrawOrganizer = {
+      material: material.value,
+      ratio: formValue.value.ratio,
+      x_units: formValue.value.x_units,
+      y_units: formValue.value.y_units,
+      slots: divisions.value
+    }
+    canvasOrganizerRef.value?.draw(organizer);
+  }
+}
+
+const populateFromClone = () => {
+  if (!props.cloneFrom) return;
+
+  const storage = props.cloneFrom;
+  
+  formValue.value.name = storage.name + ' (Clone)';
+  formValue.value.description = storage.description;
+  formValue.value.x_units = storage.x_units;
+  formValue.value.y_units = storage.y_units;
+  
+  type.value = storage.type as ITypeContainer;
+  if ('material' in storage) {
+    material.value = storage.material as IMaterial;
+  }
+
+  if (storage.type === 'box') {
+    const box = storage as IBox;
+    formValue.value.depth = box.depth;
+    formValue.value.boxLid = box.lid;
+    formValue.value.color = box.color || '#755C43';
+  } 
+  else if (storage.type === 'cabinet') {
+    const cabinet = storage as ICabinet;
+    formValue.value.ratio = cabinet.ratio;
+    
+    if (cabinet.drawers) {
+      divisions.value = cabinet.drawers.map(d => ({
+        name: "-",
+        type: 'drawer',
+        description: "",
+        x_pos: d.x_pos,
+        y_pos: d.y_pos,
+        x_units: d.x_units,
+        y_units: d.y_units
+      }));
+    }
+  } 
+  else if (storage.type === 'organizer') {
+    const org = storage as unknown as IOrganizer;
+    formValue.value.ratio = org.ratio;
+    if (org.parent && 'id' in org.parent) {
+        formValue.value.parent = org.parent.id;
+    }
+
+    if (org.slots) {
+       divisions.value = org.slots.map(s => ({
+        name: "-",
+        type: 'slot',
+        description: "",
+        x_pos: s.x_pos,
+        y_pos: s.y_pos,
+        x_units: s.x_units,
+        y_units: s.y_units,
+      }));
+    }
+  }
+
+  drawStorage();
+}
+
+watch(show, (newVal) => {
+  if (newVal) {
+    if (props.cloneFrom) {
+      // console.log('cloneFrom', props.cloneFrom);
+      populateFromClone();
+    } else {
+       resetForm();
+    }
+    // Also need to handle window resize listener which is in onMounted
+    // And colors
+  }
+}, { immediate: true });
+
+onMounted(async () => {
+  updateModalWidth();
+  await storageStore.loadBoxColors();
   window.addEventListener('resize', updateModalWidth)
 })
 
@@ -336,6 +486,11 @@ const createStorageBox = async () => {
 
   try {
     await storageStore.createStorageBox(box);
+    
+    if (formValue.value.color) {
+      await storageStore.saveBoxColor(formValue.value.color);
+    }
+    
     message.success('Box created successfully.');
     closeModal();
 
@@ -518,55 +673,6 @@ const validateY = (y_input: number) => {
   return !wouldCutOff;
 }
 
-const getLayout = (): boolean[][] => {
-  const { x_units, y_units } = formValue.value;
-  const layout = Array.from({ length: y_units }, () => Array.from({ length: x_units }, () => false));
-
-  divisions.value.forEach(({ x_pos, y_pos, x_units, y_units }) => {
-    for (let yu = 0; yu < y_units; yu++) {
-      for (let xu = 0; xu < x_units; xu++) {
-        layout[y_pos + yu][x_pos + xu] = true;
-      }
-    }
-  });
-
-  return layout;
-}
-
-const drawStorage = async () => {
-  await nextTick();
-  if(type.value === "box") {
-    const box: IDrawBox = {
-      material: material.value,
-      x_units: formValue.value.x_units,
-      y_units: formValue.value.y_units,
-      depth: formValue.value.depth,
-      lid: formValue.value.boxLid,
-      color: formValue.value.color,
-    }
-    canvasBoxRef.value?.draw(box);
-  } 
-  else if(type.value === "cabinet") {
-    const cabinet: IDrawCabinet = {
-      material: material.value,
-      ratio: formValue.value.ratio,
-      x_units: formValue.value.x_units,
-      y_units: formValue.value.y_units,
-      drawers: divisions.value
-    }
-    canvasCabinetRef.value?.draw(cabinet);
-  }
-  else if(type.value === "organizer") {
-    const organizer: IDrawOrganizer = {
-      material: material.value,
-      ratio: formValue.value.ratio,
-      x_units: formValue.value.x_units,
-      y_units: formValue.value.y_units,
-      slots: divisions.value
-    }
-    canvasOrganizerRef.value?.draw(organizer);
-  }
-}
 </script>
 
 <style scoped lang="sass">

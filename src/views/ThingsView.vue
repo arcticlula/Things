@@ -10,11 +10,24 @@
         <n-card class="search-things-card" content-class="search-things-card-content">
           <div class="search-things-card-header">
             <StorageBreadcrumb :id="previewStorage?.id" readonly></StorageBreadcrumb>
-            <n-button v-if="thing" text @click="openThingUpdateModal()"><n-icon :component="Edit" /></n-button>
+            <div>
+              <n-button v-if="thing" quaternary size="small" @click="openCloneThingModal(thing as IThing)" style="margin-right: 8px;">
+                <template #icon><n-icon :component="Copy" /></template>
+                Clone
+              </n-button>
+              <n-button v-if="thing" quaternary size="small" @click="openThingUpdateModal()" style="margin-right: 8px;">
+                <template #icon><n-icon :component="Edit" /></template>
+                Edit
+              </n-button>
+              <n-button v-if="thing" quaternary size="small" type="error" @click="showDeleteThingModal = true">
+                <template #icon><n-icon :component="TrashCan" /></template>
+                Delete
+              </n-button>
+            </div>
           </div>
           <div v-if="thing" class="search-things-details">
             <div class="search-things-details-description">
-              <ThingDescription :is-wide="isWide"></ThingDescription>
+              <ThingDescription :is-wide="isWide" v-model="selectedStorageIndex"></ThingDescription>
             </div>
             <div class="search-things-details-canvas" :style="{ width: canvasWidth + 'px', height: canvasHeight + 'px' }">
               <CanvasBox v-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" />
@@ -30,21 +43,32 @@
     </n-gi>
   </n-grid>
   <UpdateThingModal v-if="showUpdateThingModal" v-model:showModal="showUpdateThingModal"></UpdateThingModal>
+  <CreateThingModal v-if="showCreateThingModal" v-model:showModal="showCreateThingModal" :cloneFrom="thingToClone"></CreateThingModal>
+  <DeleteThingModal v-model:show="showDeleteThingModal" :thing="(thing as IThing)"></DeleteThingModal>
 </template>
 
 <script lang="ts" setup>
+import Copy from '@vicons/carbon/Copy';
 import Edit from '@vicons/carbon/Edit';
+import TrashCan from '@vicons/carbon/TrashCan';
 import { storeToRefs } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import CanvasBox from '../components/Canvas/CanvasBox.vue';
 import CanvasCabinet from '../components/Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../components/Canvas/CanvasOrganizer.vue';
+import StorageBreadcrumb from '../components/Storage/StorageBreadcrumb.vue';
+import CreateThingModal from '../components/Thing/Modal/CreateThingModal.vue';
+import DeleteThingModal from '../components/Thing/Modal/DeleteThingModal.vue';
+import UpdateThingModal from '../components/Thing/Modal/UpdateThingModal.vue';
+import ThingDescription from '../components/Thing/ThingDescription.vue';
+import ThingList from '../components/Thing/ThingList.vue';
+import { IStorage } from '../models/storage.model';
+import { IThing } from '../models/thing.model';
 import { useStorageStore } from '../stores/storage';
 import { useThingStore } from '../stores/thing';
-import { hydrateCabinet, getSelectedDrawerId, hydrateOrganizer, getSelectedSlotId } from '../utils/storage.utils';
-import { IStorage } from '../models/storage.model';
 import { calculateCanvasDimensions } from '../utils/canvas.utils';
+import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, hydrateCabinet, hydrateOrganizer } from '../utils/storage.utils';
 
 const thingStore = useThingStore();
 const storageStore = useStorageStore();
@@ -53,23 +77,34 @@ const { thing } = storeToRefs(thingStore);
 const { storagesAll } = storeToRefs(storageStore);
 
 const showUpdateThingModal = ref(false);
+const showCreateThingModal = ref(false);
+const showDeleteThingModal = ref(false);
+
+const thingToClone = ref<IThing | null>(null);
 
 const maxCanvasWidth = 400;
 const maxCanvasHeight = 400;
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(previewStorage.value, maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
 
+const selectedStorageIndex = ref(0);
+
+// Reset selected storage index when thing changes
+watch(thing, () => {
+  selectedStorageIndex.value = 0;
+});
+
 const previewStorage = computed(() => {
   let stgId: string | null = null;
-  if (thing.value?.storage) {
-    if (typeof thing.value.storage === 'string') {
-      const parts = thing.value.storage.split('/');
+  if (thing.value && thing.value?.storages?.length > 0) {
+    if (typeof thing.value.storages[selectedStorageIndex.value] === 'string') {
+      const parts = thing.value.storages[selectedStorageIndex.value].split('/');
       stgId = parts[parts.length - 1];
-    } else if (thing.value.storage?.id) {
-      stgId = thing.value.storage.id;
+    } else if (thing.value.storages[selectedStorageIndex.value]?.id) {
+      stgId = thing.value.storages[selectedStorageIndex.value]?.id;
     }
   }
   return (storagesAll.value as IStorage[]).find(s => s.id === stgId) || null;
@@ -86,11 +121,16 @@ const isWide = computed(() => canvasWidth.value > canvasHeight.value);
 const openThingUpdateModal = async () => {
   showUpdateThingModal.value = true;
 }
+
+const openCloneThingModal = (thing: IThing) => {
+  thingToClone.value = thing;
+  showCreateThingModal.value = true;
+}
 </script>
 
 <style scoped lang="sass">
   .search-things-grid
-    height: 75vh
+    height: 65vh
   
   .search-things-layout
     height: 100%
@@ -114,9 +154,9 @@ const openThingUpdateModal = async () => {
     display: grid
     gap: 16px
     grid-template-columns: 1fr 1fr
+    height: auto
 
   .search-things-details-description
-    width: 100%
     margin-top: 24px
     margin-left: 20px
 

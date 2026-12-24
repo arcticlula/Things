@@ -3,6 +3,8 @@ import { IThing } from "./thing.model";
 
 export type ITypeContainer = 'cabinet' | 'box' | 'organizer';
 export type ITypeStorage = 'box' | 'drawer' | 'slot';
+// The structural divisions of a container: they sit in its grid, so two of them can trade places
+export type ISwappableType = 'drawer' | 'slot';
 export type IType = 'box' | 'cabinet' | 'drawer' | 'organizer' | 'slot';
 export type IBoxMaterial = 'plastic' | 'cardboard';
 export type ICabinetMaterial = 'plastic' | 'wood' | 'metal';
@@ -162,7 +164,7 @@ export interface ICreateDivision extends ICreateDrawer { }
 
 // Create DB Storage
 
-interface IDBCreateStorage {
+export interface IDBCreateStorage {
     name: string,
     name_lower: string,
     name_number: string,
@@ -207,6 +209,16 @@ export interface IDBCreateSlot extends IDBCreateStorage {
     x_pos: number;
     y_pos: number;
     parent: DocumentReference<DocumentData, DocumentData>,
+}
+
+// What a drawer or a slot looks like when read back rather than written: `description`
+// is never set at creation, and `parent` can be missing on a document that drifted
+export interface IDBSwappableStorage extends IDBCreateStorage {
+    type: ISwappableType;
+    description?: string;
+    x_pos: number;
+    y_pos: number;
+    parent?: DocumentReference<DocumentData, DocumentData> | null,
 }
 
 // Update Local Storage
@@ -279,6 +291,41 @@ export interface IDBUpdateOrganizer extends IDBUpdateStorage {
 export interface IDBUpdateDrawer extends IDBUpdateStorage { }
 export interface IDBUpdateSlot extends IDBUpdateStorage { }
 
+// A swap only moves the document: where it sits and what it sits in. Its name, its
+// description and everything it holds travel with it
+export interface IDBUpdateSwappableStorage {
+    // Firestore's update() types want an index signature, the same one IDBUpdateStorage carries
+    [key: string]: any;
+    x_pos: number;
+    y_pos: number;
+    parent: DocumentReference<DocumentData, DocumentData>,
+}
+
+// Delete preview
+
+export interface IStorageLink {
+    id: string
+    name: string
+}
+
+export interface IStorageThingLink extends IStorageLink {
+    // A thing kept in several places only loses this one location
+    becomesUnassigned: boolean
+}
+
+export interface IStorageDeletionImpact {
+    id: string
+    name: string
+    type: IType
+    // The container itself plus the drawers/slots that are deleted with it
+    storages: IStorageLink[]
+    // Nested storages that block the delete: they have to be moved or deleted first
+    blockers: IStorageLink[]
+    // Things that lose this location, never deleted
+    things: IStorageThingLink[]
+    canDelete: boolean
+}
+
 // Drawing Interfaces
 export interface IDrawBox {
     material: IBoxMaterial
@@ -304,7 +351,7 @@ export interface IDrawOrganizer {
     ratio: number,
     x_units: number;
     y_units: number;
-    slots: IDrawSlot[]
+    slots: IDrawSlot[];
 }
 
 export interface IDrawDrawer {
@@ -314,6 +361,7 @@ export interface IDrawDrawer {
     y_units: number;
     x_pos: number;
     y_pos: number;
+    things?: any[];
 }
 
 export interface IDrawSlot extends IDrawDrawer { }

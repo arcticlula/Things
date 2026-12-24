@@ -8,6 +8,7 @@
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue';
 
 import { IDrawCabinet } from '../../models/storage.model';
+import { drawCellLabel } from '../../utils/canvas.utils';
 
 const props = defineProps<{
   c_width: number;
@@ -17,7 +18,7 @@ const props = defineProps<{
   selectedId?: string | null;
 }>();
 
-const emit = defineEmits(['selected']);
+const emit = defineEmits(['selected', 'dblselected']);
 
 const cabinetWidth = computed(() => props.c_width);
 const cabinetHeight = computed(() => props.c_height);
@@ -31,6 +32,7 @@ onMounted(() => {
   if (canvas.value) {
     context.value = canvas.value.getContext('2d');
     canvas.value.addEventListener('click', handleClick);
+    canvas.value.addEventListener('dblclick', handleDblClick);
     draw();
   }
 });
@@ -38,12 +40,17 @@ onMounted(() => {
 onUnmounted(() => {
   if (canvas.value) {
     canvas.value.removeEventListener('click', handleClick);
+    canvas.value.removeEventListener('dblclick', handleDblClick);
   }
 });
 
-watch(() => [props.storage, props.selectedId], () => {
+// c_width/c_height are in here because assigning to a canvas's width or height clears
+// it. The size can settle a beat after the first paint — the container it is drawn for
+// may still be arriving — and without a repaint the picture is wiped and never comes
+// back. Post-flush so the repaint lands after Vue has written the new size.
+watch(() => [props.storage, props.selectedId, props.c_width, props.c_height], () => {
     draw();
-});
+}, { flush: 'post' });
 
 
 const draw = (cab?: IDrawCabinet) => {  
@@ -188,24 +195,16 @@ const draw = (cab?: IDrawCabinet) => {
 
       // Draw the drawer name with sticker
       if (drawer.name) {
-        ctx.font = "13px Arial";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const textWidth = ctx.measureText(drawer.name).width;
-        const stickerWidth = textWidth + 10;
-        const stickerHeight = 16;
-        const offsetHeight = 8;
-
-        const stickerX = drawerX + (actualWidth - stickerWidth) / 2;
-        const stickerY = drawerY + (actualHeight - stickerHeight) / 2 - offsetHeight;
-
-        // Draw sticker background
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(stickerX, stickerY, stickerWidth, stickerHeight);
-
-        // Draw text
-        ctx.fillStyle = "#000000";
-        ctx.fillText(drawer.name, drawerX + actualWidth / 2, drawerY + actualHeight / 2 - offsetHeight);
+        drawCellLabel(ctx, {
+          x: drawerX,
+          y: drawerY,
+          width: actualWidth,
+          // Keep the label clear of the handle, but never give up more than a
+          // third of a short drawer to it or there is no room left to write in
+          height: actualHeight - Math.min(handleHeight + 14, actualHeight / 3),
+          name: drawer.name,
+          count: drawer.things ? drawer.things.length : 0,
+        });
       }
     });
 
@@ -218,7 +217,18 @@ const draw = (cab?: IDrawCabinet) => {
 
 const handleClick = (event: MouseEvent) => {
   if(props.canSelect === false || !drawnCabinet.value) return;
-  if (!canvas.value || !context.value) return;
+  const id = getDrawerIdAtPosition(event);
+  if (id) emit('selected', id);
+};
+
+const handleDblClick = (event: MouseEvent) => {
+  if (!drawnCabinet.value) return;
+  const id = getDrawerIdAtPosition(event);
+  if (id) emit('dblselected', id);
+};
+
+const getDrawerIdAtPosition = (event: MouseEvent): string | null => {
+  if (!canvas.value || !context.value || !drawnCabinet.value) return null;
 
   const rect = canvas.value.getBoundingClientRect();
   const x = event.clientX - rect.left;
@@ -226,7 +236,6 @@ const handleClick = (event: MouseEvent) => {
   
   const cabinet = drawnCabinet.value;
   
-  // Calculate the same dimensions as in draw()
   const ratio = cabinet.ratio || 1.0;
   const widthIfScaledByHeight = cabinet.x_units * (cabinetHeight.value / cabinet.y_units) * ratio;
   
@@ -250,17 +259,17 @@ const handleClick = (event: MouseEvent) => {
   const startX = (cabinetWidth.value - totalDrawnWidth) / 2;
   const startY = (cabinetHeight.value - totalDrawnHeight) / 2;
 
-  // Loop through drawers and check if the click is inside one
-  cabinet.drawers?.forEach((drawer) => {
+  for (const drawer of (cabinet.drawers || [])) {
     const drawerX = startX + drawer.x_pos * drawerWidth;
     const drawerY = startY + drawer.y_pos * drawerHeight;
     const actualWidth = drawer.x_units * drawerWidth;
     const actualHeight = drawer.y_units * drawerHeight;
 
     if (x >= drawerX && x <= drawerX + actualWidth && y >= drawerY && y <= drawerY + actualHeight) {
-      emit('selected', drawer.id as string);
+      return drawer.id as string;
     }
-  });
+  }
+  return null;
 };
 
 defineExpose({

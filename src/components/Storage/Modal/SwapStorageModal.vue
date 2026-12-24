@@ -1,36 +1,38 @@
 <template>
-  <n-modal v-model:show="show" preset="card" title="Swap Storage" class="swap-storage-modal" :style="{ width: modalWidth }">
+  <n-modal v-model:show="show" preset="card" :title="`Swap ${terms.one}`" class="swap-storage-modal" :style="{ width: modalWidth }">
     <div class="swap-content">
       <n-grid cols="2" x-gap="24">
-        <!-- Left Side: Current Drawer -->
+        <!-- Left Side: the drawer or slot the swap started from -->
         <n-gi>
-          <div class="column-header">Current Storage</div>
+          <div class="column-header">Current {{ terms.one }}</div>
           <div class="current-storage-label">
-            <n-input :value="currentStorage?.parent?.name + ' / ' + currentStorage?.name" readonly />
+            <n-input :value="currentLabel" readonly />
           </div>
           <div class="canvas-container" :style="{ height: maxCanvasHeight + 'px' }">
-            <CanvasCabinet :c_width="canvasWidth" :c_height="canvasHeight" :storage="currentCabinet" :selectedId="selectedCurrentId" />
+            <CanvasOrganizer v-if="isSlot" :c_width="currentDimensions.width" :c_height="currentDimensions.height" :storage="currentOrganizer" :selectedId="currentStorageId" />
+            <CanvasCabinet v-else :c_width="currentDimensions.width" :c_height="currentDimensions.height" :storage="currentCabinet" :selectedId="currentStorageId" />
           </div>
         </n-gi>
 
-        <!-- Right Side: Target Drawer -->
+        <!-- Right Side: the one it trades places with -->
         <n-gi>
           <div class="column-header">Swap With</div>
           <div class="target-selection">
-            <n-cascader v-model:value="storageId" placeholder="Select a drawer to swap with" check-strategy="all" label-field="name" value-field="id" :options="storageOptions" />
+            <n-cascader :value="targetId || targetContainerId" @update:value="pickTarget" :placeholder="`Select a ${terms.one} to swap with`" check-strategy="all" clearable label-field="name" value-field="id" :options="storageOptions" />
           </div>
           <div class="canvas-container" :style="{ height: maxCanvasHeight + 'px' }">
-             <CanvasCabinet v-if="storageId" :c_width="canvasWidth" :c_height="canvasHeight" canSelect :storage="targetCabinet" :selectedId="selectedTargetId" @selected="handleSelected"/>
-             <div v-else class="empty-canvas">
-                <n-empty description="Select a drawer to preview" />
-             </div>
+            <CanvasOrganizer v-if="targetContainer && isSlot" :c_width="targetDimensions.width" :c_height="targetDimensions.height" canSelect :storage="targetOrganizer" :selectedId="targetId" @selected="handleSelected" />
+            <CanvasCabinet v-else-if="targetContainer" :c_width="targetDimensions.width" :c_height="targetDimensions.height" canSelect :storage="targetCabinet" :selectedId="targetId" @selected="handleSelected" />
+            <div v-else class="empty-canvas">
+              <n-empty :description="`Select a ${terms.one} to preview`" />
+            </div>
           </div>
         </n-gi>
       </n-grid>
 
       <n-space justify="end" class="actions">
         <n-button @click="show = false">Cancel</n-button>
-        <n-button type="primary" :disabled="!storageId" @click="handleSwap">Swap</n-button>
+        <n-button type="primary" :disabled="!canSwap" :loading="swapping" @click="handleSwap">Swap</n-button>
       </n-space>
     </div>
   </n-modal>
@@ -42,8 +44,9 @@ import { useStorageStore } from '../../../stores/storage';
 import { storeToRefs } from 'pinia';
 import { CascaderOption, useMessage } from 'naive-ui';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
+import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
 import { IStorage } from '../../../models/storage.model';
-import { hydrateCabinet, validateSwapCompatibility } from '../../../utils/storage.utils';
+import { buildSwapOptions, drawnContainer, getParentId, hydrateCabinet, hydrateOrganizer, isSwappableType, swapTerms, validateSwapCompatibility } from '../../../utils/storage.utils';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 
 const props = defineProps<{
@@ -51,7 +54,7 @@ const props = defineProps<{
   currentStorageId: string | null;
 }>();
 
-const emit = defineEmits(['update:showModal', 'swap-completed']);
+const emit = defineEmits(['update:showModal']);
 const message = useMessage();
 
 const modalWidth = ref("90%");
@@ -60,62 +63,89 @@ const maxCanvasWidth = 400;
 const maxCanvasHeight = 400;
 
 const storageStore = useStorageStore();
-const { storagesAll, storage, storageId } = storeToRefs(storageStore);
+const { storagesAll } = storeToRefs(storageStore);
 
-// const currentCabinet = ref<IStorage>();
+// The target lives here, not in the store: `storageId` is what the whole app is looking
+// at, so writing to it would navigate the view behind the modal on every preview
+const targetId = ref<string | null>(null);
+
+// Which container the right-hand side is looking at. Held apart from the division picked
+// inside it, so the grid can be on screen to choose from before anything in it is picked.
+const targetContainerId = ref<string | null>(null);
+
+const swapping = ref(false);
+
+const storages = computed(() => storagesAll.value as IStorage[]);
 
 const currentStorage = computed(() => {
   if (!props.currentStorageId) return null;
-  return storagesAll.value.find(storage => storage.id === props.currentStorageId) as IStorage | undefined;
+  return storages.value.find(storage => storage.id === props.currentStorageId) || null;
 });
 
-const currentCabinet = computed(() => hydrateCabinet(currentStorage.value, storagesAll.value as IStorage[]));
-const targetCabinet = computed(() => hydrateCabinet(storage.value, storagesAll.value as IStorage[]));
+// A drawer swaps with a drawer, a slot with a slot, and the two read the same everywhere
+// except for the words and the canvas they are drawn on
+const isSlot = computed(() => currentStorage.value?.type === 'slot');
+const terms = computed(() => swapTerms(isSlot.value ? 'slot' : 'drawer'));
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(currentCabinet.value, maxCanvasWidth, maxCanvasHeight));
+const targetStorage = computed(() => {
+  if (!targetId.value) return null;
+  return storages.value.find(storage => storage.id === targetId.value) || null;
+});
 
-const canvasWidth = computed(() => canvasDimensions.value.width);
-const canvasHeight = computed(() => canvasDimensions.value.height);
+const currentLabel = computed(() => {
+  const storage = currentStorage.value;
+  if (!storage) return '';
 
-const selectedCurrentId = computed(() => props.currentStorageId);
-const selectedTargetId = computed(() => storageId.value);
+  const parentName = (storage.parent as { name?: string } | undefined)?.name;
+  return parentName ? `${parentName} / ${storage.name}` : storage.name;
+});
 
-const storageOptions = computed(() => buildNestedStorage(storagesAll.value as (IStorage)[]));
+const currentCabinet = computed(() => hydrateCabinet(currentStorage.value, storages.value));
+const currentOrganizer = computed(() => hydrateOrganizer(currentStorage.value, storages.value));
+const targetContainer = computed(() => storages.value.find(storage => storage.id === targetContainerId.value) || null);
+const targetCabinet = computed(() => hydrateCabinet(targetContainer.value, storages.value));
+const targetOrganizer = computed(() => hydrateOrganizer(targetContainer.value, storages.value));
 
-const buildNestedStorage = (storages: (IStorage)[], parentId: string | undefined = undefined) => {
-  const filteredStorages = storages.filter(storage => storage.type === 'cabinet' || storage.type === 'drawer');
-  const sortedStorages = [...filteredStorages].sort((a, b) => {
-    return a.name.localeCompare(b.name, undefined, { numeric: true });
-  });
+const canSwap = computed(() => !!currentStorage.value && !!targetStorage.value && !swapping.value);
 
-  const children: CascaderOption[] = sortedStorages
-    .filter(storage => {
-      // Filter by parent
-      if (storage?.parent?.id !== parentId) return false;
-      
-      // If this is a top-level cabinet (parentId is undefined), only show cabinets with same size as original parent
-      if (!parentId && storage.type === 'cabinet' && currentStorage.value?.parent) {
-        const originalParent = currentStorage.value.parent;
-        return storage.x_units === originalParent.x_units && 
-               storage.y_units === originalParent.y_units;
-      }
-      
-      // If this is a drawer, check both drawer size AND parent cabinet size using centralized validation
-      if (storage.type === 'drawer' && currentStorage.value?.type === 'drawer') {
-        const validation = validateSwapCompatibility(currentStorage.value, storage);
-        return validation.isValid;
-      }
-      
-      return true;
-    })
-    .map(storage => ({
-      ...storage,
-      id: storage.id,
-      children: buildNestedStorage(storages, storage.id)
-    }));
+/**
+ * One picker for both halves of the choice.
+ *
+ * A container on its own is a valid thing to pick — it puts that grid on screen to choose
+ * out of — so the cascader offers containers as well as the divisions in them, and this
+ * sorts out which was picked. Anything but a division leaves nothing to swap with, which
+ * is what keeps Swap inert until a cell is chosen.
+ */
+const pickTarget = (id: string | null) => {
+  const picked = id ? storages.value.find(storage => storage.id === id) : null;
 
-  return children.length > 0 ? children : undefined;
+  if (picked && isSwappableType(picked.type)) {
+    targetId.value = picked.id;
+    targetContainerId.value = getParentId(picked) ?? targetContainerId.value;
+    return;
+  }
+
+  targetId.value = null;
+  if (picked) targetContainerId.value = picked.id;
 };
+
+// A size per side, each cut for the container that side is drawing. One shared size means
+// the target is measured by the current container's proportions, and a cabinet of another
+// shape is left floating in a canvas that does not fit it.
+const currentDimensions = computed(() => calculateCanvasDimensions(drawnContainer(currentStorage.value, storages.value), maxCanvasWidth, maxCanvasHeight));
+const targetDimensions = computed(() => calculateCanvasDimensions(targetContainer.value, maxCanvasWidth, maxCanvasHeight));
+
+// Every container holding something this one can trade places with
+const storageOptions = computed<CascaderOption[]>(() => {
+  const current = currentStorage.value;
+  if (!current || !isSwappableType(current.type)) return [];
+
+  return buildSwapOptions(
+    storages.value,
+    swapTerms(current.type).container,
+    division => validateSwapCompatibility(current, division).isValid
+  ) as unknown as CascaderOption[];
+});
 
 const show = computed({
   get: () => props.showModal,
@@ -125,6 +155,10 @@ const show = computed({
 onMounted(() => {
   updateModalWidth();
 
+  // Start on the container this one already sits in, so the panel shows a grid to pick
+  // from straight away. No division is picked: Swap stays inert until one is chosen.
+  targetContainerId.value = getParentId(currentStorage.value) ?? null;
+
   window.addEventListener("resize", updateModalWidth);
 });
 
@@ -133,23 +167,18 @@ onBeforeUnmount(() => {
 });
 
 const handleSelected = (id: string) => {
-  // Find the selected storage
-  const selectedStorage = storagesAll.value.find(s => s.id === id) as IStorage | undefined;
-  
-  if (!selectedStorage || !currentStorage.value) {
-    return;
-  }
-  
-  // Validate using centralized function
+  const selectedStorage = storages.value.find(storage => storage.id === id);
+
+  if (!selectedStorage || !currentStorage.value) return;
+
   const validation = validateSwapCompatibility(currentStorage.value, selectedStorage);
-  
+
   if (!validation.isValid) {
     message.warning(validation.error || 'Invalid selection');
     return;
   }
-  
-  // If all validations pass, set the storageId
-  storageId.value = id;
+
+  pickTarget(id);
 };
 
 const updateModalWidth = () => {
@@ -164,35 +193,31 @@ const updateModalWidth = () => {
 };
 
 const handleSwap = async () => {
-    if (!currentStorage.value || !storageId.value) return;
+  const current = currentStorage.value;
+  const target = targetStorage.value;
 
-    // Find the target storage
-    const targetStorage = storagesAll.value.find(s => s.id === storageId.value) as IStorage | undefined;
-    
-    if (!targetStorage) {
-      message.error('Target storage not found');
-      return;
-    }
+  if (!current || !target || swapping.value) return;
 
-    // Validate using centralized function
-    const validation = validateSwapCompatibility(currentStorage.value, targetStorage);
-    
-    if (!validation.isValid) {
-      message.error(validation.error || 'Invalid swap');
-      return;
-    }
+  const validation = validateSwapCompatibility(current, target);
 
-    try {
-        const currentId = currentStorage.value.id;
-        await storageStore.swapStorages(currentId, storageId.value);
-        
-        message.success('Storages swapped successfully');
-        emit('swap-completed');
-        show.value = false;
-    } catch (error) {
-        console.error('Swap error:', error);
-        message.error('Failed to swap');
-    }
+  if (!validation.isValid) {
+    message.error(validation.error || 'Invalid swap');
+    return;
+  }
+
+  swapping.value = true;
+
+  try {
+    await storageStore.swapStorages(current.id, target.id);
+
+    message.success(`${terms.value.many[0].toUpperCase()}${terms.value.many.slice(1)} swapped successfully`);
+    show.value = false;
+  } catch (error) {
+    console.error('Swap error:', error);
+    message.error(error instanceof Error ? error.message : 'Failed to swap');
+  } finally {
+    swapping.value = false;
+  }
 };
 </script>
 
@@ -208,6 +233,7 @@ const handleSwap = async () => {
     font-weight: bold
     margin-bottom: 12px
     text-align: center
+    text-transform: capitalize
 
 .canvas-container
     display: flex
@@ -236,20 +262,6 @@ const handleSwap = async () => {
 .current-storage-label
     width: 100%
     margin-bottom: 12px
-
-.storage-label
-    margin-top: 16px
-    text-align: center
-
-.storage-meta
-    font-size: 0.9em
-    opacity: 0.8
-    font-family: monospace
-
-.parent-label
-    font-size: 0.8em
-    opacity: 0.7
-    margin-top: 4px
 
 .actions
     margin-top: 24px

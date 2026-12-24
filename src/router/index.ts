@@ -25,6 +25,18 @@ const routes: Array<RouteRecordRaw> = [
     name: "unassigned",
     component: () => import("../views/UnassignedThingsView.vue"),
     meta: { requiresAuth: true }
+  },
+  {
+    path: "/tags",
+    name: "tags",
+    component: () => import("../views/TagsView.vue"),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: "/thing/:id",
+    name: "thing",
+    component: () => import("../views/ThingDetailView.vue"),
+    meta: { requiresAuth: true }
   }
 ];
 

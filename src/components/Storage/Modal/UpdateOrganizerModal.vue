@@ -4,7 +4,7 @@
       <n-form class="update-storage-form" ref="formRef" :model="formValue" :rules="formRules" size="small">
         <n-grid cols="24" item-responsive responsive="screen">
           <n-form-item-gi span="24 m:24" label="Name" path="name">
-            <n-input v-model:value="formValue.name" type="text" placeholder="Enter name..." clearable/>
+            <n-input v-model:value="formValue.name" type="text" placeholder="Enter name..." clearable @keyup.enter="updateStorage"/>
           </n-form-item-gi>
           <n-form-item-gi span="24 m:24" label="Description" path="description">
             <n-input v-model:value="formValue.description" type="textarea" placeholder="Enter description..." clearable/>
@@ -13,7 +13,7 @@
             <n-select v-model:value="formValue.material" placeholder="Select material of storage" :options="materialOptions" @update:value="drawStorage" />
           </n-form-item-gi>
           <n-form-item-gi span="8" offset="1" label="Slot Ratio">
-            <n-input-number v-model:value="formValue.ratio" min="0.1" max="5" step="0.1" @update:value="drawStorage">
+            <n-input-number v-model:value="formValue.ratio" min="0.1" max="10" step="0.1" @update:value="drawStorage" @keyup.enter="updateStorage">
               <template #suffix>w/h</template>
             </n-input-number>
           </n-form-item-gi>
@@ -24,7 +24,7 @@
         <h4 style="font-weight: bold;">Update Compartment</h4>
         <n-grid cols="24" item-responsive responsive="screen">
           <n-form-item-gi span="24" label="Name" path="drawerName">
-            <n-input v-model:value="slotName" :disabled="!isSlot" @update:value="drawStorage" clearable :status="slotNameValidation"/>  
+            <n-input ref="slotNameInput" v-model:value="slotName" :disabled="!isSlot" @update:value="drawStorage" clearable :status="slotNameValidation" @keyup.enter="updateStorage"/>  
           </n-form-item-gi>
           <n-form-item-gi span="24" label="Description">
             <n-input v-model:value="slotDesc" type="textarea" :disabled="!isSlot" clearable/>  
@@ -49,9 +49,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { storeToRefs } from 'pinia';
 
 import { useStorageStore } from '../../../stores/storage';
-import { IUpdateOrganizerForm, IDrawOrganizer, IUpdateOrganizer, IOrganizerMaterial, IOrganizer, IDrawSlot, IUpdateSlot, IContainer } from "../../../models/storage.model";
+import { IUpdateOrganizerForm, IDrawOrganizer, IUpdateOrganizer, IOrganizerMaterial, IOrganizer, IDrawSlot, IUpdateSlot, IContainer, IStorage } from "../../../models/storage.model";
 import CanvasOrganizer from "../../Canvas/CanvasOrganizer.vue";
 import { calculateCanvasDimensions } from "../../../utils/canvas.utils";
+import { getParentId, hydrateOrganizer } from "../../../utils/storage.utils";
 
 const props = defineProps<{
   showModal: boolean;
@@ -63,10 +64,19 @@ const emit = defineEmits<{
 
 const canvasOrganizerRef = ref<InstanceType<typeof CanvasOrganizer> | null>(null);
 
+// See UpdateCabinetModal: the caret starts in the slot's name, and returns to it whenever
+// another slot is picked off the canvas
+const slotNameInput = ref<{ focus: () => void } | null>(null);
+
+const focusSlotName = async () => {
+  await nextTick();
+  if (isSlot.value) slotNameInput.value?.focus();
+};
+
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storage } = storeToRefs(storageStore);
+const { storage, storagesAll } = storeToRefs(storageStore);
 
 const organizer = ref<IOrganizer>();
 const storageId = ref<string | null>(null);
@@ -183,15 +193,25 @@ onMounted(() => {
   updateModalWidth();
 
   storageId.value = storage.value?.id;
-  organizer.value = storage.value?.type === 'slot' ? storage.value?.parent : storage.value;
+
+  // A slot only ever carries its organizer one reference deep, so the slots hanging off
+  // that organizer arrive as raw paths rather than documents. Walking the flat list by id
+  // gives the same slots whichever of the two the modal was opened from.
+  const hydrated = hydrateOrganizer(storage.value, storagesAll.value as IStorage[]);
+
+  organizer.value = hydrated as unknown as IOrganizer;
   formValue.value.name = organizer.value?.name || '';
   formValue.value.description = organizer.value?.description || '';
   formValue.value.material = organizer.value?.material || 'plastic';
   formValue.value.ratio = organizer.value?.ratio || 1.0;
-  formValue.value.slots = organizer.value?.slots || [];
-  formValue.value.parent = organizer.value?.parent?.id || '';
+  // Copies, so what is typed here only reaches the slots on save, not the list behind the
+  // modal. `id` is spelled out because VueFire hangs it off the document as a non-enumerable
+  // property, which a spread leaves behind.
+  formValue.value.slots = ((hydrated?.slots || []) as unknown as IStorage[]).map(slot => ({ ...slot, id: slot.id }));
+  formValue.value.parent = getParentId(organizer.value) || '';
 
   drawStorage();
+  focusSlotName();
   window.addEventListener("resize", updateModalWidth);
 });
 
@@ -202,6 +222,7 @@ onBeforeUnmount(() => {
 const handleSelected = (id: string) => {
   storageId.value = id;
   drawStorage();
+  focusSlotName();
 };
 
 const updateModalWidth = () => {
@@ -220,8 +241,8 @@ const closeModal = (value: boolean = false) => {
 };
 
 // Update existing storage
-const updateStorage = async (e: MouseEvent) => {
-  e.preventDefault();
+const updateStorage = async (e?: Event) => {
+  if (e) e.preventDefault();
   await formRef.value?.validate((errors) => {
     if (errors) {
       message.error("Check the form for required fields.");
@@ -245,7 +266,7 @@ const updateStorage = async (e: MouseEvent) => {
     ratio: formValue.value.ratio,
     slots: formValue.value.slots,
     parentId: formValue.value.parent,
-    oldParentId: organizer.value?.parent?.id || '',
+    oldParentId: getParentId(organizer.value) || '',
   };
 
   try {
@@ -266,7 +287,8 @@ const drawStorage = async () => {
     ratio: formValue.value.ratio,
     x_units: organizer.value?.x_units as number,
     y_units: organizer.value?.y_units as number,
-    slots: organizer.value?.slots as IDrawSlot[]
+    // The form's copies, so a name typed in draws on the canvas straight away
+    slots: formValue.value.slots as unknown as IDrawSlot[]
   };
 
   canvasOrganizerRef.value?.draw(org);

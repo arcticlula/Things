@@ -24,3 +24,7 @@ dist-ssr
 *.sw?
 /.firebase
 *.cache
+# Firebase service account keys (never commit)
+*firebase-adminsdk*.json
+serviceAccount*.json
+/.claude

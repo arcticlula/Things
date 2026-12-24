@@ -3,7 +3,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue';
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 
 import { IDrawBox, IStorage } from '../../models/storage.model';
 import { generateBoxShades } from '../../utils/color.utils';
@@ -11,8 +11,11 @@ import { generateBoxShades } from '../../utils/color.utils';
 const props = defineProps<{
   c_width: number;
   c_height: number;
+  canSelect?: boolean;
   storage?: IStorage | null;
 }>();
+
+const emit = defineEmits(['selected', 'dblselected']);
 
 const cabinetWidth = computed(() => props.c_width);
 const cabinetHeight = computed(() => props.c_height);
@@ -22,16 +25,30 @@ const context = ref<CanvasRenderingContext2D | null>(null);
 
 let box = {} as IDrawBox;
 
+// Where the figure ended up on the canvas, kept from the last draw so a click can be
+// told apart from one that landed on the empty space around it
+const drawnBounds = ref<{ left: number; top: number; right: number; bottom: number } | null>(null);
+
 onMounted(() => {
   if (canvas.value) {
     context.value = canvas.value.getContext('2d');
+    canvas.value.addEventListener('click', handleClick);
+    canvas.value.addEventListener('dblclick', handleDblClick);
     draw();
   }
 });
 
-watch(() => props.storage, () => {
-  draw();
+onUnmounted(() => {
+  if (canvas.value) {
+    canvas.value.removeEventListener('click', handleClick);
+    canvas.value.removeEventListener('dblclick', handleDblClick);
+  }
 });
+
+// See CanvasCabinet: a size change clears the canvas, so it has to repaint
+watch(() => [props.storage, props.c_width, props.c_height], () => {
+  draw();
+}, { flush: 'post' });
 
 const draw = (bx?: IDrawBox) => {
   if (!canvas.value) return;
@@ -69,6 +86,18 @@ const draw = (bx?: IDrawBox) => {
     // Center the box accounting for the 3D depth
     const startX = (cabinetWidth.value - totalWidth) / 2;
     const startY = (cabinetHeight.value - totalHeight) / 2 + boxDepth;
+
+    // The drawn figure is the front face plus the depth that leans up and to the right,
+    // and a lid sits a little above and wider still
+    const lidRise = box.lid ? 10 - lidOffset / 2 : 0;
+    const lidSpread = box.lid ? lidOffset / 2 : 0;
+
+    drawnBounds.value = {
+      left: startX - lidSpread,
+      top: startY - boxDepth - lidRise,
+      right: startX + boxWidth + boxDepth + lidSpread,
+      bottom: startY + boxHeight
+    };
 
     const drawCardboardBox = () => {
       // Get colors - use custom color if provided, otherwise use default cardboard colors
@@ -285,6 +314,31 @@ const draw = (bx?: IDrawBox) => {
         break;
     }
   });
+};
+
+// A box has no divisions to tell apart, so anywhere on the figure is the box itself
+const boxIdAtPosition = (event: MouseEvent): string | null => {
+  if (!canvas.value || !drawnBounds.value || !props.storage) return null;
+
+  const rect = canvas.value.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const bounds = drawnBounds.value;
+
+  const isOnBox = x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+
+  return isOnBox ? props.storage.id : null;
+};
+
+const handleClick = (event: MouseEvent) => {
+  if (props.canSelect === false) return;
+  const id = boxIdAtPosition(event);
+  if (id) emit('selected', id);
+};
+
+const handleDblClick = (event: MouseEvent) => {
+  const id = boxIdAtPosition(event);
+  if (id) emit('dblselected', id);
 };
 
 defineExpose({

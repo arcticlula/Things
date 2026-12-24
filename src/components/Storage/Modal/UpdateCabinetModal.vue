@@ -10,7 +10,7 @@
             <n-select v-model:value="formValue.material" placeholder="Select material of storage" :options="materialOptions" @update:value="drawStorage" />
           </n-form-item-gi>
           <n-form-item-gi span="8" offset="1" label="Drawer Ratio">
-            <n-input-number v-model:value="formValue.ratio" min="0.1" max="5" step="0.1" @update:value="drawStorage">
+            <n-input-number v-model:value="formValue.ratio" min="0.1" max="10" step="0.1" @update:value="drawStorage">
               <template #suffix>w/h</template>
             </n-input-number>
           </n-form-item-gi>
@@ -21,7 +21,7 @@
         <h4 style="font-weight: bold;">Update Drawer</h4>
         <n-grid cols="24" item-responsive responsive="screen">
           <n-form-item-gi span="24" label="Name" path="drawerName">
-            <n-input v-model:value="drawerName" :disabled="!isDrawer" @update:value="drawStorage" clearable :status="drawerNameValidation"/>  
+            <n-input ref="drawerNameInput" v-model:value="drawerName" :disabled="!isDrawer" @update:value="drawStorage" clearable :status="drawerNameValidation"/>  
           </n-form-item-gi>
           <n-form-item-gi span="24" label="Description">
             <n-input v-model:value="drawerDesc" type="textarea" :disabled="!isDrawer" clearable/>  
@@ -46,9 +46,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { storeToRefs } from 'pinia';
 
 import { useStorageStore } from '../../../stores/storage';
-import { IUpdateCabinetForm, IDrawCabinet, IUpdateCabinet, ICabinetMaterial, ICabinet, IDrawDrawer, IUpdateDrawer } from "../../../models/storage.model";
+import { IUpdateCabinetForm, IDrawCabinet, IUpdateCabinet, ICabinetMaterial, ICabinet, IDrawDrawer, IUpdateDrawer, IStorage } from "../../../models/storage.model";
 import CanvasCabinet from "../../Canvas/CanvasCabinet.vue";
 import { calculateCanvasDimensions } from "../../../utils/canvas.utils";
+import { hydrateCabinet } from "../../../utils/storage.utils";
 
 const props = defineProps<{
   showModal: boolean;
@@ -60,10 +61,20 @@ const emit = defineEmits<{
 
 const canvasCabinetRef = ref<InstanceType<typeof CanvasCabinet> | null>(null);
 
+// The drawer's name is what the modal is opened for, so the caret starts in it — and goes
+// back to it whenever another drawer is picked off the canvas. A disabled field cannot
+// take focus, so the cabinet-only case is skipped rather than silently failing.
+const drawerNameInput = ref<{ focus: () => void } | null>(null);
+
+const focusDrawerName = async () => {
+  await nextTick();
+  if (isDrawer.value) drawerNameInput.value?.focus();
+};
+
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storage, storagePending } = storeToRefs(storageStore);
+const { storage, storagePending, storagesAll } = storeToRefs(storageStore);
 
 const cabinet = ref<ICabinet>();
 const storageId = ref<string | null>(null);
@@ -162,14 +173,24 @@ onMounted(() => {
   updateModalWidth();
 
   storageId.value = storage.value?.id;
-  cabinet.value = storage.value?.type === 'drawer' ? storage.value?.parent : storage.value;
+
+  // A drawer only ever carries its cabinet one reference deep, so the drawers hanging off
+  // that cabinet arrive as raw paths rather than documents. Walking the flat list by id
+  // gives the same drawers whichever of the two the modal was opened from.
+  const hydrated = hydrateCabinet(storage.value, storagesAll.value as IStorage[]);
+
+  cabinet.value = hydrated as unknown as ICabinet;
   formValue.value.name = cabinet.value?.name || '';
   formValue.value.description = cabinet.value?.description || '';
   formValue.value.material = cabinet.value?.material || 'plastic';
   formValue.value.ratio = cabinet.value?.ratio || 1.0;
-  formValue.value.drawers = cabinet.value?.drawers || [];
+  // Copies, so what is typed here only reaches the drawers on save, not the list behind the
+  // modal. `id` is spelled out because VueFire hangs it off the document as a non-enumerable
+  // property, which a spread leaves behind.
+  formValue.value.drawers = ((hydrated?.drawers || []) as unknown as IStorage[]).map(drawer => ({ ...drawer, id: drawer.id }));
 
   drawStorage();
+  focusDrawerName();
   window.addEventListener("resize", updateModalWidth);
 });
 
@@ -180,6 +201,7 @@ onBeforeUnmount(() => {
 const handleSelected = (id: string) => {
   storageId.value = id;
   drawStorage();
+  focusDrawerName();
 };
 
 const updateModalWidth = () => {
@@ -242,7 +264,8 @@ const drawStorage = async () => {
     ratio: formValue.value.ratio,
     x_units: cabinet.value?.x_units as number,
     y_units: cabinet.value?.y_units as number,
-    drawers: cabinet.value?.drawers as IDrawDrawer[]
+    // The form's copies, so a name typed in draws on the canvas straight away
+    drawers: formValue.value.drawers as unknown as IDrawDrawer[]
   };
 
   canvasCabinetRef.value?.draw(cab);

@@ -15,62 +15,90 @@
           <n-form-item-gi span="24 m:24" label="Tags" path="tags">
             <n-select
               :value="formValue.tags"
-              placeholder="Select or add tags"
+              placeholder="Write to search or add tags"
               multiple
               filterable
               tag
-              @search="searchTags"
               @update:value="handleTagUpdate"
               :options="tagOptions"
+              @search="searchTags"
             />
           </n-form-item-gi>
-          <n-form-item-gi span="24 m:24" label="Storage" path="storageId">
-            <n-cascader
-              v-model:value="formValue.storageId"
-              placeholder="Add to storage"
-              check-strategy="all"
-              label-field="name"
-              value-field="id"
-              :options="storageOptions"
-              clearable
-            />
+          <n-form-item-gi span="19 m:21" label="Locations" path="locations">
+            <div class="update-thing-locations">
+              <!-- Cascader + Add button -->
+              <n-cascader 
+                v-model:value="newLocation" 
+                placeholder="Select storage location" 
+                check-strategy="all" 
+                label-field="name" 
+                value-field="id" 
+                :options="storageOptions" 
+                clearable
+              />
+              <!-- Location chips -->
+              <div class="update-thing-locations-chips" v-if="formValue.storages && formValue.storages.length > 0">
+                <n-tag
+                  v-for="(storageId, index) in formValue.storages"
+                  :key="index"
+                  closable
+                  type="info"
+                  @close="removeLocation(index)"
+                >
+                  {{ getStoragePath(storageId) }}
+                </n-tag>
+              </div>
+            </div>
+          </n-form-item-gi>
+          <n-form-item-gi style="justify-self: flex-end;" span="4 m:2" offset="1">
+              <n-tooltip trigger="hover">
+                <template #trigger>
+                  <n-button @click="addLocation" secondary type="primary" :disabled="!newLocation">
+                    <template #icon>
+                      <n-icon><Add /></n-icon>
+                    </template>
+                  </n-button>
+                </template>
+                Add Location
+              </n-tooltip>
           </n-form-item-gi>
         </n-grid>
       </n-form>
-      <div class="update-thing-canvas" :style="{ width: maxCanvasWidth + 'px', height: maxCanvasHeight + 'px' }">
-        <CanvasBox v-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" />
-        <CanvasCabinet 
-          v-else-if="previewStorage?.type === 'cabinet' || previewStorage?.type === 'drawer'" 
-          :c_width="canvasWidth" 
-          :c_height="canvasHeight" 
-          :storage="hydratedCabinet" 
-          :selectedId="selectedDrawerId" 
-          canSelect 
-          @selected="handleSelected"/>    
-        <CanvasOrganizer 
-          v-else-if="previewStorage?.type === 'organizer' || previewStorage?.type === 'slot'" 
-          :c_width="canvasWidth" 
-          :c_height="canvasHeight" 
-          :storage="hydratedOrganizer" 
-          :selectedId="selectedSlotId" 
-          canSelect 
-          @selected="handleSelected" />
-        <div class="update-thing-canvas-empty" :style="{ width: '400px', height: '400px' }" v-else>   
-          <n-empty description="No storage selected" />
-        </div> 
+      <div class="update-thing-canvas-wrapper">
+         <CanvasNavigation 
+            :storageId="newLocation"
+            :allStorages="(storagesAll as IStorage[])"
+            @navigate="handleNavigate"
+         >
+            <div class="update-thing-canvas" :style="{ width: maxCanvasWidth + 'px', height: maxCanvasHeight + 'px' }">
+              <div class="update-thing-canvas-empty" :style="{ width: '400px', height: '400px' }" v-if="!newLocation">   
+                <n-empty description="No storage selected" />
+              </div> 
+              <CanvasBox v-else-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" canSelect @selected="handleSelected" @dblselected="handleDblSelected" />
+              <CanvasCabinet v-else-if="previewStorage?.type === 'cabinet' || previewStorage?.type === 'drawer'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedCabinet" :selectedId="selectedDrawerId" canSelect @selected="handleSelected" @dblselected="handleDblSelected" />    
+              <CanvasOrganizer v-else-if="previewStorage?.type === 'organizer' || previewStorage?.type === 'slot'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedOrganizer" :selectedId="selectedSlotId" canSelect @selected="handleSelected" @dblselected="handleDblSelected" />    
+            </div>
+         </CanvasNavigation>
       </div>
     </div>
     <n-space justify="end" :style="{ width: '100%', 'margin-top': '16px' }">
-      <n-button type="primary" @click="updateThing($event)">Save</n-button>
+      <n-button type="primary" @click="updateThing($event)" :loading="saving">Save</n-button>
       <n-button @click="show = false">Cancel</n-button>
     </n-space>
   </n-modal>
+  <!-- Rename Storage Modal -->
+  <RenameStorageModal
+    v-model:show="showRenameModal"
+    :storage="storageToRename"
+    :suggested-name="suggestedName"
+  />
 </template>
 
 <script setup lang="ts">
-import type { CascaderOption, FormInst } from 'naive-ui';
-import { useMessage } from 'naive-ui';
+import type { FormInst } from 'naive-ui';
+import { useDialog, useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
+import { Add } from '@vicons/ionicons5';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { IStorage } from '../../../models/storage.model';
@@ -81,9 +109,12 @@ import { useStorageStore } from '../../../stores/storage';
 import { useThingStore } from '../../../stores/thing';
 import { useTagStore } from '../../../stores/tag';
 
-import { hydrateCabinet, getSelectedDrawerId, hydrateOrganizer, getSelectedSlotId } from '../../../utils/storage.utils';
+import RenameStorageModal from '../../Storage/Modal/RenameStorageModal.vue';
+
+import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 
+import CanvasNavigation from '../../Canvas/CanvasNavigation.vue';
 import CanvasBox from '../../Canvas/CanvasBox.vue';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
@@ -101,17 +132,18 @@ const thingStore = useThingStore();
 const storageStore = useStorageStore();
 const tagStore = useTagStore();
 
-const { storagesAll } = storeToRefs(storageStore);
+const { storagesAll, storageTree: storageOptions } = storeToRefs(storageStore);
 const { tags } = storeToRefs(tagStore);
 
 const message = useMessage();
+const dialog = useDialog();
 
 const modalWidth = ref('90%');
 
-const maxCanvasWidth = 500;
+const maxCanvasWidth = 400;
 const maxCanvasHeight = 370;
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(previewStorage.value, maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value as IStorage, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
@@ -119,12 +151,30 @@ const canvasHeight = computed(() => canvasDimensions.value.height);
 const formRef = ref<FormInst | null>(null)
 
 const formValue = ref<IThingForm>({
-  name: thingStore.thing?.name,
-  stock: thingStore.thing?.stock,
-  description: thingStore.thing?.description,
-  tags: thingStore.thing?.tags?.map((t: { id: string; }) => t.id) || [],
-  storageId: thingStore.thing?.storage?.id || null
+  name: '',
+  stock: 1,
+  description: '',
+  tags: [],
+  storages: []
 });
+
+const newLocation = ref<string | null>(null);
+const removedStorages = ref<string[]>([]);
+
+// Rename modal state
+const showRenameModal = ref(false);
+const storageToRename = ref<IStorage | null>(null);
+const suggestedName = ref('');
+
+watch(() => props.showModal, (isOpen) => {
+  if (isOpen) {
+    // If thing has storages already, default to the last one
+    if (thingStore.thing?.storages && thingStore.thing.storages.length > 0) {
+      const lastStorage = thingStore.thing.storages[thingStore.thing.storages.length - 1];
+      newLocation.value = typeof lastStorage === 'string' ? lastStorage : lastStorage.id;
+    }
+  }
+}, { immediate: true });
 
 const formRules = {
   name: {
@@ -151,21 +201,85 @@ const show = computed({
 });
 
 const tagOptions = computed(() => {
+  const selectedIds = new Set(selectedTags.value.map(t => t.value));
+
   // Filter out the locally created ones since they are already internally added
   const filteredSelectedTags = selectedTags.value.filter(selTag => selTag.value != selTag.label);
 
-  const filteredDbTags = dbTags.value.filter(dbTag =>
-    !selectedTags.value.some(selTag => selTag.value === dbTag.value)
-  );
+  const filteredDbTags = dbTags.value.filter(dbTag => !selectedIds.has(dbTag.value));
   
-  return [...new Set([...filteredSelectedTags, ...filteredDbTags])];
+  return Object.freeze([...filteredSelectedTags, ...filteredDbTags]);
 });
 
-const storageOptions = computed(() => buildNestedStorage(storagesAll.value as (IStorage)[]));
+const addLocation = () => {
+  if (!newLocation.value) return;
+  
+  // Validate storage type
+  const validationError = validateStorageForThing(newLocation.value, storagesAll.value as IStorage[]);
+  if (validationError) {
+    message.error(validationError);
+    return;
+  }
+  
+  // Check for duplicates
+  if (formValue.value.storages?.includes(newLocation.value)) {
+    message.warning('This location is already added');
+    return;
+  }
+  
+  if (!formValue.value.storages) {
+    formValue.value.storages = [];
+  }
+  formValue.value.storages.push(newLocation.value);
+};
+
+// A location picked on the canvas or in the cascader is only really chosen once the Add
+// button puts it in the list. Saving with one still sitting there loses it silently, so
+// say so and let the save carry it along or leave it behind.
+const confirmUnaddedLocation = (): Promise<boolean> => {
+  const unadded = getUnaddedLocation(newLocation.value, formValue.value.storages, storagesAll.value as IStorage[]);
+
+  if (!unadded) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    dialog.warning({
+      title: 'Location not added',
+      content: `You picked ${unadded.name} but never added it. Save it as a location for this thing?`,
+      positiveText: 'Add it',
+      negativeText: 'Save without it',
+      onPositiveClick: () => {
+        addLocation();
+        resolve(true);
+      },
+      onNegativeClick: () => resolve(true),
+      onClose: () => resolve(false),
+      onMaskClick: () => resolve(false),
+      onEsc: () => resolve(false)
+    });
+  });
+};
+
+const removeLocation = (index: number) => {
+  const removedId = formValue.value.storages?.[index];
+  if (removedId) {
+    removedStorages.value.push(removedId);
+  }
+  formValue.value.storages?.splice(index, 1);
+};
+
+const getStoragePath = (storageId: string): string => {
+  const storage = (storagesAll.value as IStorage[]).find(s => s.id === storageId);
+  if (!storage) return 'Unknown';
+  
+  const parts: string[] = [storage.name];
+  if (storage.parent?.name) {
+    parts.unshift(storage.parent.name);
+  }
+  return parts.join(' → ');
+};
 
 const previewStorage = computed(() => {
-  if (!formValue.value.storageId) return null;
-  return (storagesAll.value as IStorage[]).find(s => s.id === formValue.value.storageId) || null;
+  return (storagesAll.value as IStorage[]).find(s => s.id === newLocation.value) || null;
 });
 
 const hydratedCabinet = computed(() => hydrateCabinet(previewStorage.value as IStorage, storagesAll.value as IStorage[]));
@@ -176,7 +290,6 @@ const selectedSlotId = computed(() => getSelectedSlotId(previewStorage.value));
 
 onMounted(() => {
   updateModalWidth()
-  searchTags();
 
   selectedTags.value = thingStore.thing?.tags?.map((t: { name: string; id: string; }) => ({label: t.name, value: t.id})) || [];
   window.addEventListener('resize', updateModalWidth)
@@ -185,22 +298,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateModalWidth);
 })
-
-const buildNestedStorage = (storages: (IStorage)[], parentId: string | undefined = undefined) => {
-  const sortedStorages = [...storages].sort((a, b) => {
-    return a.name.localeCompare(b.name, undefined, { numeric: true });
-  });
-
-  const children: CascaderOption[] = sortedStorages
-    .filter(storage => storage?.parent?.id === parentId) // Find storages with matching parentId
-    .map(storage => ({
-      ...storage,
-      id: storage.id,
-      children: buildNestedStorage(storages, storage.id)
-    }));
-
-  return children.length > 0 ? children : undefined;
-};
 
 const updateModalWidth = () => {
   const width = window.innerWidth;
@@ -214,16 +311,22 @@ const updateModalWidth = () => {
 }
 
 const searchTags = async (value: string = '') => {
-  await tagStore.searchTags(value);
+  if(value) await tagStore.searchTags(value);
 };
 
 const handleSelected = (id: string) => {
-  formValue.value.storageId = id;
+  newLocation.value = id;
+};
+
+const handleDblSelected = (id: string) => {
+  newLocation.value = id;
+  addLocation();
 };
 
 const handleTagUpdate = (_tagsValue: string[], tags: ILocalTag[]) => {
   const tag = tags[tags.length - 1];
-  const removedTag = selectedTags.value.filter(tag => !tags.includes(tag))[0];
+  const removedTag = selectedTags.value.find(tag => !tags.includes(tag));
+
   if(removedTag) {
     formValue.value.tags = formValue.value.tags.filter(tag => tag !== removedTag.value);
     createdTags.value = createdTags.value.filter(lt => lt.label !== removedTag.label); //Remove from local if created and removed after
@@ -235,7 +338,9 @@ const handleTagUpdate = (_tagsValue: string[], tags: ILocalTag[]) => {
     if(createdTag) {
       formValue.value.tags.push(createdTag.value);
     }
-    else createTagLocal(tag);
+    else {
+      createTagLocal(tag);
+    }
   }
   else {
     const dbTag = dbTags.value.find(t => t === tag);
@@ -251,6 +356,25 @@ const createTagLocal = (tag: ILocalTag) => {
   createdTags.value.push(tag);
 };
 
+const renameQueue = ref<IStorage[]>([]);
+
+const processRenameQueue = () => {
+  if (renameQueue.value.length === 0) {
+    if (!showRenameModal.value) closeModal();
+    return;
+  }
+  
+  const nextStorage = renameQueue.value.shift();
+  if (nextStorage) {
+    storageToRename.value = nextStorage;
+    suggestedName.value = formValue.value.name;
+    showRenameModal.value = true;
+  }
+};
+
+
+const saving = ref(false);
+
 // Create a new thing
 const updateThing = async (e: MouseEvent) => {
   e.preventDefault();
@@ -261,18 +385,20 @@ const updateThing = async (e: MouseEvent) => {
     }
   })
 
-  const storageId = formValue.value.storageId || null;
-  const storageType = storagesAll.value.find(s => s.id === storageId)?.type;
+  const proceed = await confirmUnaddedLocation();
+  if (!proceed) return;
 
-  if(storageType === "cabinet") {
-    message.error('Please select a drawer.');
-    return;
+  // Validate all storages
+  if (formValue.value.storages && formValue.value.storages.length > 0) {
+    for (const storageId of formValue.value.storages) {
+      const validationError = validateStorageForThing(storageId, storagesAll.value as IStorage[]);
+      if (validationError) {
+        message.error(validationError);
+        return;
+      }
+    }
   }
-  else if(storageType === "organizer") {
-    message.error('Please select a slot.');
-    return;
-  }
-  
+
   const payload: IUpdateThing = {
     id: thingStore.thing?.id,
     name: formValue.value.name,
@@ -281,37 +407,82 @@ const updateThing = async (e: MouseEvent) => {
     createdTags: createdTags.value,
     tags: selectedTags.value.filter(selTag => selTag.value != selTag.label),
     removedTags: removedTags.value,
-    storage: storageId,
-    oldStorage: thingStore.thing?.storage?.id
+    storages: formValue.value.storages,
+    removedStorages: removedStorages.value
   }
 
   console.log(payload);
 
+  saving.value = true;
+
+  let candidateStoragesForRename: IStorage[] = [];
+  if (formValue.value.storages && formValue.value.storages.length > 0) {
+    candidateStoragesForRename = formValue.value.storages
+      .map(storageId => (storagesAll.value as IStorage[]).find(store => store.id === storageId))
+      .filter(s => s && (s.type === 'drawer' || s.type === 'slot') && (!s.things || s.things.length === 0)) as IStorage[];
+  }
+  
   try {
     await thingStore.updateThing(payload);
     message.success('Thing updated successfully.');
     
-    // Emit the new storage ID so parent can update immediately
-    if (storageId) {
-      emit('storage-updated', storageId);
+    if (candidateStoragesForRename.length > 0) {
+      renameQueue.value = candidateStoragesForRename;
+      processRenameQueue();
+    } else {
+      closeModal();
     }
-    
-    closeModal();
   } catch (err) {
     console.error('Error updating thing:', err);
     message.error('There was an error updating the thing.');
+  } finally {
+    saving.value = false;
   }
+};
+
+
+const handleNavigate = (id: string) => {
+  newLocation.value = id;
 };
 
 const closeModal = (value: boolean = false) => {
   show.value = value;
 }
 
+watch(showRenameModal, (isOpen) => {
+  if (!isOpen) {
+    processRenameQueue();
+  }
+});
+
 watch(tags, (newTags) => {
   dbTags.value = newTags.map(tag => ({
     label: tag.name,
     value: tag.id
   }));
+}, { immediate: true });
+
+// Initialize form when modal opens with thing data
+watch(() => thingStore.thing, (newThing) => {
+  if (newThing) {
+    formValue.value = {
+      name: newThing.name || '',
+      stock: newThing.stock || 1,
+      description: newThing.description || '',
+      tags: newThing.tags?.map((t: { id: string }) => t.id) || [],
+      // Ids, never the raw `users/<uid>/storages/<id>` path a not-yet-resolved reference
+      // arrives as: everything downstream — the chips, the save — looks storages up by id
+      storages: newThing.storages?.map(getStorageId).filter((id: string | undefined): id is string => !!id) || []
+    };
+    
+    selectedTags.value = newThing.tags?.map((tag: { name: string; id: string }) => ({
+      label: tag.name,
+      value: tag.id
+    })) || [];
+    
+    // Reset removed storages when opening modal
+    removedStorages.value = [];
+  }
 }, { immediate: true });
 
 </script>
@@ -321,7 +492,24 @@ watch(tags, (newTags) => {
   display: grid
   grid-template-columns: 1fr auto
   gap: 32px
-  margin-bottom: 48px
+  margin-bottom: 48px 
+
+.update-thing-locations
+  display: flex
+  flex-direction: column
+  width: 100%
+  gap: 8px
+
+.update-thing-locations-chips
+  display: flex
+  flex-wrap: wrap
+  gap: 8px
+
+.update-thing-canvas-wrapper
+  display: flex
+  align-items: center
+  gap: 8px
+  align-self: center
 
 .update-thing-canvas
   display: flex

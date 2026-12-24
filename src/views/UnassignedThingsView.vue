@@ -1,199 +1,150 @@
 <template>
   <div class="unassigned-view">
-    <div class="header">
-      <n-text tag="h2" class="title">Unassigned Things</n-text>
-      <n-button @click="router.push('/')">Back to Home</n-button>
-    </div>
+    <n-space vertical :size="24">
+      <n-space justify="space-between" align="center">
+        <n-gradient-text :size="24" type="success">Unassigned Things</n-gradient-text>
+        <n-space>
+          <n-button secondary @click="router.push('/')">Back to Home</n-button>
+        </n-space>
+      </n-space>
     
-    <n-grid cols="24" :x-gap="24" item-responsive responsive="screen" class="content-grid">
-      <!-- List Column -->
-      <n-gi span="12">
-        <n-card title="Things" size="small" style="height: 100%">
-          <ThingList />
-        </n-card>
-      </n-gi>
+      <n-grid cols="24" :x-gap="24" item-responsive responsive="screen" class="content-grid">
+        <!-- List Column -->
+        <n-gi span="12">
+          <n-card title="Things" size="small" style="height: 100%">
+            <template #header-extra>
+              <n-button v-if="selectedThing" quaternary size="small" type="error" @click="showDeleteThingModal = true">
+                <template #icon><n-icon :component="TrashCan" /></template>
+                Delete
+              </n-button>
+            </template>
+            <ThingList />
+          </n-card>
+        </n-gi>
 
-      <!-- Assign Column -->
-      <n-gi span="12">
-        <n-card title="Assign Storage" size="small" style="height: 100%">
-          <n-space vertical size="large">
-            <div class="assign-storage">
-              <n-cascader
-                v-model:value="storageId"
-                placeholder="Select Storage"
-                :options="storageOptions"
-                check-strategy="all"
-                label-field="name"
-                value-field="id"
-              />
-              <n-button secondary type="info" class="assign-button" @click="assignStorage">Assign</n-button>
-            </div>
-
-            <div class="canvas-container" v-if="previewStorage">
-              <CanvasBox v-if="previewStorage.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="storage" />
-              <CanvasCabinet 
-                v-else-if="previewStorage.type === 'cabinet' || previewStorage.type === 'drawer'" 
-                :c_width="canvasWidth" 
-                :c_height="canvasHeight" 
-                :storage="hydratedCabinet" 
-                :selectedId="selectedDrawerId" 
-                canSelect 
-                @selected="handleSelected"
-              />
-              <CanvasOrganizer 
-                v-else-if="previewStorage.type === 'organizer' || previewStorage.type === 'slot'" 
-                :c_width="canvasWidth" 
-                :c_height="canvasHeight" 
-                :storage="hydratedOrganizer" 
-                :selectedId="selectedSlotId" 
-                canSelect 
-                @selected="handleSelected"
-              />
-            </div>
-            
-            <div class="canvas-container-empty" :style="{ height: '300px' }" v-else>   
-              <n-empty description="No storage selected" />
-            </div>           
-          </n-space>
-        </n-card>
-      </n-gi>
-    </n-grid>
+        <!-- Assign Column -->
+        <n-gi span="12">
+          <n-card title="Assign Storage" size="small" style="height: 100%">
+            <StoragePicker
+              v-model="storageId"
+              placeholder="Select Storage"
+              :max-width="maxCanvasWidth"
+              :max-height="maxCanvasHeight"
+            >
+              <template #action>
+                <n-button secondary type="info" @click="assignStorage">Assign</n-button>
+              </template>
+            </StoragePicker>
+          </n-card>
+        </n-gi>
+      </n-grid>
+    </n-space>
   </div>
+  <!-- Rename Storage Modal -->
+  <RenameStorageModal
+    v-model:show="showRenameModal"
+    :storage="storageToRename"
+    :suggested-name="suggestedName"
+  />
+  <DeleteThingModal v-model:show="showDeleteThingModal" :thing="selectedThing" />
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
-import { useMessage, CascaderOption } from 'naive-ui';
+import { useMessage } from 'naive-ui';
+import TrashCan from '@vicons/carbon/TrashCan';
 
 import ThingList from '../components/Thing/ThingList.vue';
-import CanvasBox from '../components/Canvas/CanvasBox.vue';
-import CanvasCabinet from '../components/Canvas/CanvasCabinet.vue';
-import CanvasOrganizer from '../components/Canvas/CanvasOrganizer.vue';
+import StoragePicker from '../components/Storage/StoragePicker.vue';
 
 import { useThingStore } from '../stores/thing';
 import { useStorageStore } from '../stores/storage';
 import { IStorage } from '../models/storage.model';
-import { hydrateCabinet, getSelectedDrawerId, hydrateOrganizer, getSelectedSlotId } from '../utils/storage.utils';
-import { calculateCanvasDimensions } from '../utils/canvas.utils';
+import { validateStorageForThing } from '../utils/storage.utils';
+import RenameStorageModal from '../components/Storage/Modal/RenameStorageModal.vue';
+import DeleteThingModal from '../components/Thing/Modal/DeleteThingModal.vue';
+import { IThing } from '../models/thing.model';
 
 const router = useRouter();
 const message = useMessage();
 const thingStore = useThingStore();
 const storageStore = useStorageStore();
 
-const { thingId } = storeToRefs(thingStore);
-const { storage, storageId, storagesAll } = storeToRefs(storageStore);
+const { thingId, things } = storeToRefs(thingStore);
+const { storageId, storagesAll } = storeToRefs(storageStore);
 
 const maxCanvasWidth = 500;
 const maxCanvasHeight = 400;
 
+const showDeleteThingModal = ref(false);
+
+const selectedThing = computed(() => (things.value as IThing[]).find(t => t.id === thingId.value) || null);
+
+// Rename modal state
+const showRenameModal = ref(false);
+const storageToRename = ref<IStorage | null>(null);
+const suggestedName = ref('');
+
 onMounted(async () => {
-  await storageStore.searchStorages(''); // Ensure storages are loaded
   thingStore.fetchUnassignedThings();
 });
 
-const storageOptions = computed(() => buildNestedStorage(storagesAll.value as IStorage[]));
-
-// The storage to render (Cabinet/Organizer/Box). If a sub-unit is selected, render its parent.
-const previewStorage = computed(() => {
-  return (storagesAll.value as IStorage[]).find(s => s.id === storageId.value) || null;
-});
-
-const hydratedCabinet = computed(() => hydrateCabinet(previewStorage.value as IStorage, storagesAll.value as IStorage[]));
-const hydratedOrganizer = computed(() => hydrateOrganizer(previewStorage.value as IStorage, storagesAll.value as IStorage[]));
-
-const selectedDrawerId = computed(() => getSelectedDrawerId(previewStorage.value));
-const selectedSlotId = computed(() => getSelectedSlotId(previewStorage.value));
-
-const canvasDimensions = computed(() => calculateCanvasDimensions(previewStorage.value as IStorage, maxCanvasWidth, maxCanvasHeight));
-const canvasWidth = computed(() => canvasDimensions.value.width);
-const canvasHeight = computed(() => canvasDimensions.value.height);
-
 const canAssign = () => {
   if (!thingId.value) return false;
+
   if (!storageId.value) {
     message.error('Select a storage');
     return false;
   }
-  
-  const all = storagesAll.value as IStorage[];
-  const target = all.find(s => s.id === storageId.value);
-  
-  if (target?.type === 'cabinet' || target?.type === 'organizer') {
-    message.error('Select a drawer or slot');
+
+  const validationError = validateStorageForThing(storageId.value, storagesAll.value as IStorage[]);
+
+  if (validationError) {
+    message.error(validationError);
     return false;
   }
-  
+
   return true;
 }
-
-const handleSelected = (id: string) => {
-  storageId.value = id;
-};
 
 const assignStorage = async () => {
     if (!canAssign()) return;
 
+    const thing = things.value.find((t: IThing) => t.id === thingId.value);
+    if (!thing) return;
+
     try {
-        await thingStore.assignThingToStorage(thingId.value, storageId.value);
+        await thingStore.addThingToStorage(thingId.value, storageId.value as string);
         message.success('Assigned!');
+        
+        // Check if assigned to empty drawer/slot
+        const storage = (storagesAll.value as IStorage[]).find(s => s.id === storageId.value);
+        
+        // Only show rename modal if:
+        // 1. Storage is a drawer or slot
+        // 2. Storage has no things (empty)
+        if (storage && (storage.type === 'drawer' || storage.type === 'slot')) {
+          const isStorageEmpty = !storage.things || storage.things.length === 0;
+          if (isStorageEmpty && thing) {
+            storageToRename.value = storage;
+            suggestedName.value = thing.name;
+            showRenameModal.value = true;
+          }
+        }
     } catch (e) {
         message.error('Failed to assign');
         console.error(e);
     }
 };
 
-function buildNestedStorage (storages: (IStorage)[], parentId: string | undefined = undefined) {
-  const sortedStorages = [...storages].sort((a, b) => {
-    return a.name.localeCompare(b.name, undefined, { numeric: true });
-  });
-
-  const children: CascaderOption[] = sortedStorages
-    .filter(storage => storage?.parent?.id === parentId) // Find storages with matching parentId
-    .map(storage => ({
-      ...storage,
-      id: storage.id,
-      children: buildNestedStorage(storages, storage.id)
-    }));
-
-  return children.length > 0 ? children : undefined;
-};
 </script>
 
 <style scoped lang="sass">
 .unassigned-view 
   padding: 24px
 
-.header 
-  display: flex
-  justify-content: space-between
-  align-items: center
-  margin-bottom: 24px
-
 .title 
   margin: 0
-
-.assign-storage 
-  display: flex
-  justify-content: space-between
-
-.assign-button 
-  margin-left: 16px
-  
-.canvas-container 
-  display: flex
-  justify-content: center
-  align-self: center
-  padding: 16px
-  border-radius: 4px
-
-.canvas-container-empty 
-  display: flex
-  justify-content: center
-  align-items: center
-  background: rgba(255, 255, 255, 0.05)
-  padding: 16px
-  border-radius: 4px
 </style>

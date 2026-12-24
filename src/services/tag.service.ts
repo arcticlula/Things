@@ -1,25 +1,24 @@
-import { arrayRemove, arrayUnion, collection, doc, DocumentData, DocumentReference, getDocs, query, Transaction, where } from 'firebase/firestore';
-import { ref } from 'vue';
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, DocumentData, DocumentReference, getDoc, getDocs, query, setDoc, Transaction, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 import { db } from '../firebase';
-import { IDBTag, ILocalTag } from '../models/tag.model';
-import { calculateT9 } from './misc.service';
+import { IDBTag, ILocalTag, ITagGroup, IUpdateTag } from '../models/tag.model';
+import { calculateT9 } from '../utils/string.utils';
+import thingService from './thing.service';
 
 const getTagsColl = (userId: string) => collection(db, 'users', userId, 'tags');
 
-const tagsQuery = ref();
-
-const searchTags = async (userId: string, value: string) => {
+// Built from the userId passed in, never cached: a cached query object keeps the
+// collection path of the account that was signed in when it was created.
+const buildTagsQuery = (userId: string, value: string) => {
   if (value) {
     const searchStr = value.toLowerCase();
-    tagsQuery.value = query(getTagsColl(userId),
+    return query(getTagsColl(userId),
       where('name_lower', '>=', searchStr),
       where('name_lower', '<=', searchStr + '\uf8ff')
     );
   }
-  else {
-    tagsQuery.value = getTagsColl(userId);
-  }
+
+  return query(getTagsColl(userId));
 };
 
 const getTagsByName = async (userId: string, value: string) => {
@@ -52,7 +51,6 @@ const createTags = async (transaction: Transaction, userId: string, newthingDocR
   const createdTags: IDBTag[] = [];
 
   for (const t of tags) {
-    // Check if a tag with this name already exists (case-insensitive)
     const existingTagQuery = query(
       getTagsColl(userId),
       where('name_lower', '==', t.label.toLowerCase())
@@ -61,8 +59,6 @@ const createTags = async (transaction: Transaction, userId: string, newthingDocR
     const existingTagSnapshot = await getDocs(existingTagQuery);
 
     if (!existingTagSnapshot.empty) {
-      console.log('Tag already exists', t.label);
-      // Tag already exists, add the thing to it instead of creating a new tag
       const existingTagDoc = existingTagSnapshot.docs[0];
       const existingTagRef = doc(db, 'users', userId, 'tags', existingTagDoc.id);
 
@@ -75,7 +71,6 @@ const createTags = async (transaction: Transaction, userId: string, newthingDocR
         ...existingTagDoc.data() as IDBTag
       });
     } else {
-      // Tag doesn't exist, create a new one
       const newTagDocRef = doc(getTagsColl(userId));
 
       const tag: IDBTag = {
@@ -90,7 +85,17 @@ const createTags = async (transaction: Transaction, userId: string, newthingDocR
     }
   }
 
-  return createdTags;
+  // These become the thing's embedded tag copies, which is what the UI renders and what
+  // group filtering reads. Dropping group and color here is what left tags colourless on
+  // a thing until it was edited and saved again through the tag picker.
+  return createdTags.map(t => ({
+    id: t.id,
+    name: t.name,
+    name_lower: t.name_lower,
+    name_number: t.name_number,
+    group: t.group || null,
+    color: t.color || null
+  }));
 };
 
 const addThingToTags = async (transaction: Transaction, userId: string, thingDocRef: DocumentReference<DocumentData, DocumentData>, tags: ILocalTag[]) => {
@@ -108,7 +113,7 @@ const addThingToTags = async (transaction: Transaction, userId: string, thingDoc
       id: t.value,
       name: t.label,
       name_lower: t.label.toLowerCase(),
-      name_number: calculateT9(t.label),
+      name_number: calculateT9(t.label)
     });
   }
 
@@ -126,13 +131,163 @@ const removeThingFromTags = async (transaction: Transaction, userId: string, thi
   }
 };
 
+const updateTagGroup = async (userId: string, tagId: string, group: { name: string; color?: string } | null) => {
+  const tagRef = doc(db, 'users', userId, 'tags', tagId);
+  await updateDoc(tagRef, {
+    group: group
+  });
+
+  await thingService.updateTagInThings(userId, tagId, {
+    group: group as unknown as ITagGroup
+  });
+};
+
+const updateAllTagGroups = async (userId: string, oldGroupName: string, newGroup: { name: string; color?: string } | null) => {
+  const q = query(getTagsColl(userId), where('group.name', '==', oldGroupName));
+  const snapshot = await getDocs(q);
+
+  if (snapshot.empty) return;
+
+  const batch: { ref: DocumentReference; update: { group: { name: string; color?: string } | null } }[] = [];
+  const thingRefs: DocumentReference<DocumentData, DocumentData>[] = [];
+
+  snapshot.docs.forEach(doc => {
+    const tagData = doc.data() as IDBTag;
+    batch.push({
+      ref: doc.ref,
+      update: { group: newGroup }
+    });
+
+    if (tagData.things) {
+      thingRefs.push(...tagData.things);
+    }
+  });
+
+  const batches: Promise<void>[] = [];
+  let currentBatch = writeBatch(db);
+  let operationCount = 0;
+
+  batch.forEach((b) => {
+    currentBatch.update(b.ref, b.update);
+    operationCount++;
+
+    if (operationCount >= 500) {
+      batches.push(currentBatch.commit());
+      currentBatch = writeBatch(db);
+      operationCount = 0;
+    }
+  });
+
+  if (operationCount > 0) {
+    batches.push(currentBatch.commit());
+  }
+
+  await Promise.all(batches);
+
+  await thingService.updateTagGroupInThings(userId, thingRefs, oldGroupName, newGroup);
+};
+
+const updateTag = async (userId: string, tagId: string, data: IUpdateTag) => {
+  const tagRef = doc(db, 'users', userId, 'tags', tagId);
+  const updates: Partial<IDBTag> = {
+    name: data.name,
+    name_lower: data.name?.toLowerCase(),
+    name_number: calculateT9(data.name || ''),
+    // null clears the color, both here and on the copies embedded in things
+    color: data.color ? data.color : null
+  };
+
+  await updateDoc(tagRef, updates);
+  await thingService.updateTagInThings(userId, tagId, updates);
+};
+
+const deleteTag = async (userId: string, tagId: string) => {
+  await thingService.removeTagFromThings(userId, tagId);
+  const tagRef = doc(db, 'users', userId, 'tags', tagId);
+  await deleteDoc(tagRef);
+};
+
+const getTagGroupsCollectionDoc = (userId: string) =>
+  doc(db, 'users', userId, 'misc', 'tag-groups');
+
+export const getTagGroups = async (userId: string): Promise<ITagGroup[]> => {
+  const docRef = getTagGroupsCollectionDoc(userId);
+  const docSnap = await getDoc(docRef);
+
+  if (docSnap.exists()) {
+    return docSnap.data().groups || [];
+  }
+  return [];
+};
+
+export const addTagGroup = async (userId: string, group: ITagGroup) => {
+  const docRef = getTagGroupsCollectionDoc(userId);
+  const docSnap = await getDoc(docRef);
+
+  if (docSnap.exists()) {
+    const groups = docSnap.data().groups || [];
+    if (!groups.some((g: { name: string }) => g.name === group.name)) {
+      await updateDoc(docRef, {
+        groups: arrayUnion(group)
+      });
+    }
+  } else {
+    await setDoc(docRef, {
+      groups: [group]
+    });
+  }
+};
+
+export const editTagGroup = async (userId: string, oldGroupName: string, newGroup: ITagGroup) => {
+  const docRef = getTagGroupsCollectionDoc(userId);
+  const docSnap = await getDoc(docRef);
+
+  if (docSnap.exists()) {
+    const groups = docSnap.data().groups || [];
+    const updatedGroups = groups.map((g: { name: string, color?: string }) => {
+      if (g.name === oldGroupName) {
+        return newGroup;
+      }
+      return g;
+    });
+
+    await updateDoc(docRef, {
+      groups: updatedGroups
+    });
+
+    await updateAllTagGroups(userId, oldGroupName, newGroup);
+  }
+};
+
+export const deleteTagGroup = async (userId: string, groupName: string) => {
+  const docRef = getTagGroupsCollectionDoc(userId);
+  const docSnap = await getDoc(docRef);
+
+  if (docSnap.exists()) {
+    const groups = docSnap.data().groups || [];
+    const filtered = groups.filter((g: { name: string }) => g.name !== groupName);
+    await updateDoc(docRef, {
+      groups: filtered
+    });
+
+    await updateAllTagGroups(userId, groupName, null);
+  }
+};
+
 export default {
   getTagsColl,
-  tagsQuery,
-  searchTags,
+  buildTagsQuery,
   getTagsByName,
   getTagByExactName,
   createTags,
   addThingToTags,
-  removeThingFromTags
+  removeThingFromTags,
+  updateTagGroup,
+  updateAllTagGroups,
+  updateTag,
+  deleteTag,
+  getTagGroups,
+  addTagGroup,
+  editTagGroup,
+  deleteTagGroup
 };

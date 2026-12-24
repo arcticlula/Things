@@ -11,7 +11,16 @@ export interface IDBTag {
     name: string,
     name_lower: string,
     name_number: string,
-    things?: DocumentReference<DocumentData, DocumentData>[]
+    things?: DocumentReference<DocumentData, DocumentData>[],
+    // null is written to clear a group or color, so both have to admit it
+    group?: ITagGroup | null,
+    color?: string | null
+}
+
+// Editable fields of a tag; a null color clears it
+export interface IUpdateTag {
+    name: string,
+    color?: string | null
 }
 
 export interface ITag {
@@ -19,5 +28,12 @@ export interface ITag {
     name: string,
     name_lower: string,
     name_number: string,
-    things: IThing[]
+    things: IThing[],
+    group?: ITagGroup,
+    color?: string
+}
+
+export interface ITagGroup {
+    name: string,
+    color?: string
 }
