@@ -31,7 +31,7 @@
         </n-form-item>
 
         <div class="form-row">
-          <n-form-item v-if="typeOption.materials.length > 1" label="Material">
+          <n-form-item v-if="typeOption.materials.length > 1" class="material-item" label="Material">
             <n-radio-group :value="material" @update:value="selectMaterial">
               <n-radio-button v-for="option in typeOption.materials" :key="option" :value="option" :label="materialLabels[option]" />
             </n-radio-group>
@@ -41,7 +41,7 @@
           </n-form-item>
         </div>
 
-        <n-form-item v-if="type !== 'cabinet'" :show-feedback="!!parentSuggestion" label="Kept inside">
+        <n-form-item v-if="type !== 'cabinet'" label="Kept inside">
           <n-select v-model:value="formValue.parent" placeholder="Nothing, it stands on its own" filterable clearable :options="storageOptions" />
           <template #feedback>
             <n-button v-if="parentSuggestion" text type="primary" size="small" @click="formValue.parent = parentSuggestion.value">
@@ -81,9 +81,14 @@
 
         <div v-else class="form-row">
           <n-form-item :label="`${capitalize(term)} shape`">
-            <n-select v-model:value="formValue.ratio" class="shape-select" :options="shapeOptions" />
+            <div class="shape-fields">
+              <n-select :value="customShape ? 'custom' : formValue.ratio" :options="shapeOptions" @update:value="selectShape" />
+              <n-input-number v-if="customShape" :value="formValue.ratio" :min="0.1" :max="10" :step="0.1" @update:value="formValue.ratio = $event || formValue.ratio">
+                <template #suffix>w/h</template>
+              </n-input-number>
+            </div>
           </n-form-item>
-          <n-form-item :label="`Name ${term}s`">
+          <n-form-item :label="`${capitalize(term)} names`">
             <n-input v-model:value="prefix" class="prefix-input" :placeholder="capitalize(term)">
               <template #suffix><n-text depth="3">1, 2, 3…</n-text></template>
             </n-input>
@@ -108,7 +113,7 @@
             :prefix="prefix"
             :term="term"
             :maxWidth="previewSize"
-            :maxHeight="previewSize"
+            :maxHeight="400"
             @update:cells="updateCells"
           />
           <div class="layout-summary">
@@ -210,7 +215,8 @@ const formRules = {
     required: true,
     whitespace: true,
     message: 'Give it a name so you can find it later',
-    trigger: ['input', 'blur']
+    // Not on blur: the field has focus from the start, so any other click would raise it
+    trigger: 'input'
   }
 };
 
@@ -226,20 +232,21 @@ const layoutKey = ref(0);
 
 const saving = ref<'once' | 'another' | null>(null);
 
-const shapeOptions = computed(() => {
-  const options = [
-    { value: 0.5, label: 'Tall (1:2)' },
-    { value: 1, label: 'Square (1:1)' },
-    { value: 1.5, label: 'Slightly wide (3:2)' },
-    { value: 2, label: 'Wide (2:1)' },
-    { value: 3, label: 'Very wide (3:1)' },
-    { value: 4, label: 'Extra wide (4:1)' }
-  ];
-  const { ratio } = formValue.value;
-  // A cloned cabinet can have any ratio
-  if (options.some(({ value }) => value === ratio)) return options;
-  return [...options, { value: ratio, label: `Custom (${ratio}:1)` }].sort((a, b) => a.value - b.value);
-});
+const shapeOptions = [
+  { value: 0.5, label: 'Tall (1:2)' },
+  { value: 1, label: 'Square (1:1)' },
+  { value: 1.5, label: 'Slightly wide (3:2)' },
+  { value: 2, label: 'Wide (2:1)' },
+  { value: 3, label: 'Very wide (3:1)' },
+  { value: 4, label: 'Extra wide (4:1)' },
+  { value: 'custom', label: 'Custom' }
+];
+const customShape = ref(false);
+
+const selectShape = (value: number | 'custom') => {
+  customShape.value = value === 'custom';
+  if (value !== 'custom') formValue.value.ratio = value;
+};
 
 const storageOptions = computed(() => buildParentOptions(storagesThings.value, storagesById.value));
 
@@ -349,6 +356,8 @@ const populateFromClone = (source: IStorage) => {
     boxLid: !!source.lid,
     color: source.color || DEFAULT_COLORS[source.material as IBoxMaterial] || DEFAULT_COLORS.plastic
   });
+
+  customShape.value = !shapeOptions.some(({ value }) => value === formValue.value.ratio);
 
   if (type.value === 'box') return;
 
@@ -530,6 +539,18 @@ const createStorage = async (another: boolean) => {
 
   > *
     flex: 1 1 110px
+
+  :deep(.n-input-number)
+    width: 100%
+
+  > .material-item
+    flex: 2 1 220px
+
+.shape-fields
+  display: flex
+  flex-direction: column
+  gap: 8px
+  width: 100%
 
 .color-options
   display: flex

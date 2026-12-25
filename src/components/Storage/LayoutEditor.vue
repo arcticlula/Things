@@ -256,8 +256,7 @@ watch(() => [props.columns, props.rows], () => {
   background: var(--inner)
   color: #111
   font: inherit
-  font-size: 12px
-  line-height: 1.2
+  container-type: size
   overflow: hidden
   cursor: inherit
 
@@ -276,7 +275,10 @@ watch(() => [props.columns, props.rows], () => {
   max-height: 100%
   overflow: hidden
   text-overflow: ellipsis
-  overflow-wrap: anywhere
+  overflow-wrap: break-word
+  // Follows the drawer's own width, so a narrow one still fits a word like Drawer
+  font-size: clamp(9px, 25cqw, 13px)
+  line-height: 1.2
   pointer-events: none
 
 .layout-tools
