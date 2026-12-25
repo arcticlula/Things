@@ -35,10 +35,9 @@ const selectStorageById = (userId: string, id: string) => {
 
 const createStorageBox = async (userId: string, localBox: ICreateBox) => {
   const parentDocRef = localBox.parent ? doc(db, 'users', userId, 'storages', localBox.parent) : null;
+  const newBoxDocRef = doc(getStoragesColl(userId));
 
   await runTransaction(db, async (transaction) => {
-    const newBoxDocRef = doc(getStoragesColl(userId));
-
     const storage: IDBCreateBox = {
       type: 'box',
       name: localBox.name,
@@ -61,6 +60,8 @@ const createStorageBox = async (userId: string, localBox: ICreateBox) => {
       addStorageToParent(transaction, newBoxDocRef, parentDocRef);
     }
   });
+
+  return newBoxDocRef.id;
 };
 
 const updateStorageBox = async (userId: string, box: IUpdateBox) => {
@@ -204,9 +205,9 @@ const updateSlot = async (userId: string, slot: IUpdateSlot) => {
 };
 
 const createStorageCabinet = async (userId: string, cabinet: ICreateCabinet) => {
-  await runTransaction(db, async (transaction) => {
-    const newCabinetDocRef = doc(getStoragesColl(userId));
+  const newCabinetDocRef = doc(getStoragesColl(userId));
 
+  await runTransaction(db, async (transaction) => {
     const drawers = await createDrawers(userId, transaction, newCabinetDocRef, cabinet.drawers);
 
     const storage: IDBCreateCabinet = {
@@ -224,6 +225,8 @@ const createStorageCabinet = async (userId: string, cabinet: ICreateCabinet) => 
 
     transaction.set(newCabinetDocRef, storage);
   });
+
+  return newCabinetDocRef.id;
 };
 
 const updateStorageCabinet = async (userId: string, cabinet: IUpdateCabinet) => {
@@ -248,10 +251,9 @@ const updateStorageCabinet = async (userId: string, cabinet: IUpdateCabinet) => 
 
 const createStorageOrganizer = async (userId: string, organizer: ICreateOrganizer) => {
   const parentDocRef = organizer.parent ? doc(db, 'users', userId, 'storages', organizer.parent) : null;
+  const newOrganizerDocRef = doc(getStoragesColl(userId));
 
   await runTransaction(db, async (transaction) => {
-    const newOrganizerDocRef = doc(getStoragesColl(userId));
-
     const slots = await createSlots(userId, transaction, newOrganizerDocRef, organizer.slots);
 
     const storage: IDBCreateOrganizer = {
@@ -274,6 +276,8 @@ const createStorageOrganizer = async (userId: string, organizer: ICreateOrganize
       addStorageToParent(transaction, newOrganizerDocRef, parentDocRef);
     }
   });
+
+  return newOrganizerDocRef.id;
 };
 
 const updateStorageOrganizer = async (userId: string, organizer: IUpdateOrganizer) => {

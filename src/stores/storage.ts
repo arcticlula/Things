@@ -1,5 +1,5 @@
 import { defineStore, storeToRefs } from 'pinia';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useCollection } from 'vuefire';
 import storageService, { getBoxColors, addBoxColor } from '../services/storage.service';
 import { ICreateBox, ICreateCabinet, ICreateOrganizer, IUpdateBox, IUpdateCabinet, IUpdateDrawer, IUpdateOrganizer, IUpdateSlot, IStorage } from '../models/storage.model';
@@ -71,20 +71,30 @@ export const useStorageStore = defineStore('storageStore', () => {
     storageId.value = id;
   }
 
+  // A storage that was just created takes a moment to arrive in the list. Selecting it
+  // before then would leave the page with nothing to show
+  function selectWhenLoaded(id: string) {
+    const stop = watch(storagesById, (byId) => {
+      if (!byId.has(id)) return;
+      storageId.value = id;
+      nextTick(() => stop());
+    }, { immediate: true });
+  }
+
   async function searchStorages(value: string) {
     storageSearch.value = value;
   }
 
   async function createStorageBox(box: ICreateBox) {
-    await storageService.createStorageBox(userId.value, box);
+    return await storageService.createStorageBox(userId.value, box);
   }
 
   async function createStorageCabinet(cabinet: ICreateCabinet) {
-    await storageService.createStorageCabinet(userId.value, cabinet);
+    return await storageService.createStorageCabinet(userId.value, cabinet);
   }
 
   async function createStorageOrganizer(organizer: ICreateOrganizer) {
-    await storageService.createStorageOrganizer(userId.value, organizer);
+    return await storageService.createStorageOrganizer(userId.value, organizer);
   }
 
   async function updateStorageBox(box: IUpdateBox) {
@@ -137,6 +147,7 @@ export const useStorageStore = defineStore('storageStore', () => {
     storageThings,
     storageTree,
     setStorageId,
+    selectWhenLoaded,
     searchStorages,
     createStorageBox,
     createStorageCabinet,
