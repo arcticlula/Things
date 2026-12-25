@@ -101,7 +101,7 @@
       </n-form>
 
       <div class="create-storage-preview">
-        <CanvasBox v-if="type === 'box'" :c_width="previewSize" :c_height="boxPreviewHeight" :storage="previewBox" />
+        <CanvasBox v-if="type === 'box'" :c_width="previewSize" :c_height="boxPreviewHeight" :storage="previewBox" fill />
         <template v-else>
           <LayoutEditor
             :key="layoutKey"
@@ -261,7 +261,8 @@ const colorOptions = computed(() => {
 });
 
 const windowWidth = ref(window.innerWidth);
-const previewSize = computed(() => Math.min(400, Math.floor(windowWidth.value * 0.95) - 56));
+// Less the padding of the window and of the panel around the preview
+const previewSize = computed(() => Math.min(400, Math.floor(windowWidth.value * 0.95) - 88));
 const boxPreviewHeight = computed(() => Math.min(previewSize.value, 300));
 
 const previewBox = computed(() => ({
@@ -482,7 +483,8 @@ const createStorage = async (another: boolean) => {
 .create-storage
   display: flex
   gap: 32px
-  align-items: flex-start
+  // As tall as the longest form, so the window stays put when the type changes
+  min-height: 595px
 
 .create-storage-form
   flex: 1
@@ -492,8 +494,13 @@ const createStorage = async (another: boolean) => {
   display: flex
   flex-direction: column
   align-items: center
-  flex: 0 0 400px
+  justify-content: center
+  box-sizing: border-box
+  flex: 0 0 432px
   min-width: 0
+  padding: 16px
+  border-radius: 8px
+  background: rgba(255, 255, 255, 0.05)
 
 .type-options
   display: grid
@@ -594,6 +601,7 @@ const createStorage = async (another: boolean) => {
   .create-storage
     flex-direction: column
     gap: 16px
+    min-height: 0
 
   .create-storage-form
     width: 100%

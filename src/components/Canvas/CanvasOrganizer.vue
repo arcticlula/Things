@@ -1,6 +1,6 @@
 <template>
   <div class="canvas-div" :style="{ width: props.c_width + 'px', height: props.c_height + 'px' }">
-    <canvas :style="canSelect ? 'cursor: pointer;' : ''" ref="canvas" :width="organizerWidth" :height="organizerHeight"></canvas>
+    <canvas ref="canvas" :style="{ width: `${c_width}px`, height: `${c_height}px`, cursor: canSelect ? 'pointer' : undefined }"></canvas>
   </div>
 </template>
 
@@ -8,7 +8,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 
 import { IDrawOrganizer } from '../../models/storage.model';
-import { drawCellLabel } from '../../utils/canvas.utils';
+import { drawCellLabel, sizeCanvas } from '../../utils/canvas.utils';
 
 const props = defineProps<{
   c_width: number;
@@ -51,14 +51,7 @@ watch(() => [props.storage, props.selectedId, props.c_width, props.c_height], ()
 
 const draw = (org?: IDrawOrganizer) => {
   if (!canvas.value) return;
-  const ctx = canvas.value.getContext('2d');
-  if (!ctx) return;
-  
-  // Ensure canvas dimensions match calculated dimensions
-  if (canvas.value.width !== organizerWidth.value || canvas.value.height !== organizerHeight.value) {
-      canvas.value.width = organizerWidth.value;
-      canvas.value.height = organizerHeight.value;
-  }
+  sizeCanvas(canvas.value, organizerWidth.value, organizerHeight.value);
   
   requestAnimationFrame(() => {
     if (!canvas.value) return;

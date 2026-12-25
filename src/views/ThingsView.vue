@@ -8,7 +8,7 @@
     <div>
       <n-layout embedded class="search-things-layout">
         <n-card ref="detailsRef" class="search-things-card" content-class="search-things-card-content">
-          <div class="search-things-card-header">
+          <div ref="headerRef" class="search-things-card-header">
             <StorageBreadcrumb :id="previewStorage?.id" readonly></StorageBreadcrumb>
             <div>
               <n-button v-if="thing" quaternary size="small" @click="openCloneThingModal(thing as IThing)" style="margin-right: 8px;">
@@ -67,8 +67,8 @@ import { IStorage } from '../models/storage.model';
 import { IThing } from '../models/thing.model';
 import { useStorageStore } from '../stores/storage';
 import { useThingStore } from '../stores/thing';
+import { useDrawingSize } from '../composables/useDrawingSize';
 import { useViewport } from '../composables/useViewport';
-import { calculateCanvasDimensions } from '../utils/canvas.utils';
 import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, hydrateCabinet, hydrateOrganizer } from '../utils/storage.utils';
 
 const thingStore = useThingStore();
@@ -84,15 +84,16 @@ const showDeleteThingModal = ref(false);
 const thingToClone = ref<IThing | null>(null);
 const newThingName = ref('');
 
-const { isStacked, fitWidth } = useViewport();
-const maxCanvasWidth = fitWidth(400);
-const maxCanvasHeight = 400;
+const { isStacked } = useViewport();
 const EMPTY_HEIGHT = 160;
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth.value, maxCanvasHeight));
-
-const canvasWidth = computed(() => canvasDimensions.value.width);
-const canvasHeight = computed(() => canvasDimensions.value.height);
+const headerRef = ref<HTMLElement | null>(null);
+const { canvasWidth, canvasHeight } = useDrawingSize(
+  computed(() => drawnContainer(previewStorage.value, storagesAll.value as IStorage[])),
+  headerRef,
+  // The details' 220px, with the gap and the margins between the two
+  { max: { width: 400, height: 400 }, detailsWidth: 288 }
+);
 
 const selectedStorageIndex = ref(0);
 
@@ -151,7 +152,7 @@ const openCloneThingModal = (thing: IThing) => {
   // The details only need room for a drawing; the list gets the rest
   .search-things-grid
     display: grid
-    grid-template-columns: minmax(0, 1fr) clamp(500px, 40%, 640px)
+    grid-template-columns: minmax(0, 1fr) clamp(500px, 46%, 760px)
     column-gap: 24px
     height: 65vh
   

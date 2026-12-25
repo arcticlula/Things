@@ -63,6 +63,22 @@ export function calculateCanvasDimensions(
 
 
 /**
+ * Give a canvas as many pixels as the screen has for its size, or a Retina display shows
+ * it blurred. Drawing still counts in CSS pixels. Clears the canvas when the size changes.
+ */
+export function sizeCanvas(canvas: HTMLCanvasElement, width: number, height: number): void {
+    const density = window.devicePixelRatio || 1;
+    const pixelWidth = Math.round(width * density);
+    const pixelHeight = Math.round(height * density);
+
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+    }
+    canvas.getContext('2d')?.setTransform(density, 0, 0, density, 0, 0);
+}
+
+/**
  * Break a single word that is wider than maxWidth into chunks that fit.
  */
 function breakWord(ctx: CanvasRenderingContext2D, word: string, maxWidth: number): string[] {

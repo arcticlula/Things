@@ -8,7 +8,7 @@
     <n-gi span="24 m:16">
       <n-layout embedded class="search-storages-layout">
         <n-card ref="detailsRef" class="search-storages-card" content-class="search-storages-card-content">
-          <div class="search-storages-card-header">
+          <div ref="headerRef" class="search-storages-card-header">
             <StorageBreadcrumb />
             <div>
               <n-button v-if="storage && isSwappableType(storage.type)" quaternary size="small" @click="openSwapStorageModal" style="margin-right: 8px">
@@ -75,10 +75,10 @@ import CreateStorageModal from '../components/Storage/Modal/CreateStorageModal.v
 import DeleteStorageModal from '../components/Storage/Modal/DeleteStorageModal.vue';
 import StorageBreadcrumb from '../components/Storage/StorageBreadcrumb.vue';
 
+import { useDrawingSize } from '../composables/useDrawingSize';
 import { useViewport } from '../composables/useViewport';
 import { IStorage, IType } from '../models/storage.model';
 import { useStorageStore } from '../stores/storage';
-import { calculateCanvasDimensions } from '../utils/canvas.utils';
 import { getSelectedDrawerId, getSelectedSlotId, hydrateCabinet, hydrateOrganizer, isSwappableType } from '../utils/storage.utils';
 
 const storageStore = useStorageStore();
@@ -94,9 +94,7 @@ const showDeleteStorageModal = ref(false);
 
 const storageToClone = ref<IStorage | null>(null);
 
-const { isStacked, fitWidth } = useViewport();
-const maxCanvasWidth = fitWidth(500);
-const maxCanvasHeight = 450;
+const { isStacked, isPhone } = useViewport();
 
 const hydratedCabinet = computed(() => {
   return hydrateCabinet(storage.value, storagesAll.value as IStorage[]);
@@ -110,12 +108,14 @@ const hydratedOrganizer = computed(() => {
 // means measuring a drawer's `parent` reference, which VueFire resolves a beat later —
 // the canvas would be laid out at the fallback size, painted, and then resized under the
 // finished drawing.
-const canvasDimensions = computed(() => {
-  return calculateCanvasDimensions(hydratedCabinet.value || hydratedOrganizer.value || storage.value, maxCanvasWidth.value, maxCanvasHeight);
-});
-
-const canvasWidth = computed(() => canvasDimensions.value.width);
-const canvasHeight = computed(() => canvasDimensions.value.height);
+const headerRef = ref<HTMLElement | null>(null);
+// The arrow and gap on each side of the drawing; on a phone they go under it
+const ARROWS_WIDTH = 84;
+const { canvasWidth, canvasHeight } = useDrawingSize(
+  computed(() => hydratedCabinet.value || hydratedOrganizer.value || storage.value),
+  headerRef,
+  { max: { width: 500, height: 450 }, available: width => isPhone.value ? width : width - ARROWS_WIDTH, detailsWidth: 260 }
+);
 
 const isWide = computed(() => canvasWidth.value > canvasHeight.value);
 

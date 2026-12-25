@@ -161,6 +161,10 @@ watch([searchTerm, isSearchPending], () => {
 </script>
 
 <style scoped lang="sass">
+  // Still scrolls, and the row cut off at the bottom shows that there is more
+  :deep(.n-scrollbar-rail)
+    display: none
+
   :deep(.selected-row td)
     background-color: #243534
 

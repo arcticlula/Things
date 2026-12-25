@@ -1,6 +1,6 @@
 <template>
   <div class="canvas-div" :style="{ width: props.c_width + 'px', height: props.c_height + 'px' }">
-    <canvas :style="canSelect ? 'cursor: pointer;' : ''" ref="canvas" :width="cabinetWidth" :height="cabinetHeight"></canvas>
+    <canvas ref="canvas" :style="{ width: `${c_width}px`, height: `${c_height}px`, cursor: canSelect ? 'pointer' : undefined }"></canvas>
   </div>
 </template>
 
@@ -8,7 +8,7 @@
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue';
 
 import { IDrawCabinet } from '../../models/storage.model';
-import { drawCellLabel } from '../../utils/canvas.utils';
+import { drawCellLabel, sizeCanvas } from '../../utils/canvas.utils';
 
 const props = defineProps<{
   c_width: number;
@@ -55,14 +55,7 @@ watch(() => [props.storage, props.selectedId, props.c_width, props.c_height], ()
 
 const draw = (cab?: IDrawCabinet) => {  
   if (!canvas.value) return;
-  const ctx = canvas.value.getContext('2d');
-  if (!ctx) return;
-
-  // Ensure canvas dimensions match calculated dimensions
-  if (canvas.value.width !== cabinetWidth.value || canvas.value.height !== cabinetHeight.value) {
-      canvas.value.width = cabinetWidth.value;
-      canvas.value.height = cabinetHeight.value;
-  }
+  sizeCanvas(canvas.value, cabinetWidth.value, cabinetHeight.value);
 
   requestAnimationFrame(() => {
     if (!canvas.value) return;

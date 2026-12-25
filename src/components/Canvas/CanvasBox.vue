@@ -1,17 +1,20 @@
 <template>
-  <canvas ref="canvas" :width="cabinetWidth" :height="cabinetHeight"></canvas>
+  <canvas ref="canvas" :style="{ width: `${c_width}px`, height: `${c_height}px` }"></canvas>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 
 import { IDrawBox, IStorage } from '../../models/storage.model';
+import { sizeCanvas } from '../../utils/canvas.utils';
 import { generateBoxShades } from '../../utils/color.utils';
 
 const props = defineProps<{
   c_width: number;
   c_height: number;
   canSelect?: boolean;
+  // Draws a small box as large as it fits instead of at its own size
+  fill?: boolean;
   storage?: IStorage | null;
 }>();
 
@@ -52,14 +55,7 @@ watch(() => [props.storage, props.c_width, props.c_height], () => {
 
 const draw = (bx?: IDrawBox) => {
   if (!canvas.value) return;
-  const ctx = canvas.value.getContext('2d');
-  if (!ctx) return;
-
-  // Ensure canvas dimensions match calculated dimensions
-  if (canvas.value.width !== cabinetWidth.value || canvas.value.height !== cabinetHeight.value) {
-    canvas.value.width = cabinetWidth.value;
-    canvas.value.height = cabinetHeight.value;
-  }
+  sizeCanvas(canvas.value, cabinetWidth.value, cabinetHeight.value);
 
   requestAnimationFrame(() => {
     if (!canvas.value) return;
@@ -73,9 +69,10 @@ const draw = (bx?: IDrawBox) => {
 
     ctx.clearRect(0, 0, cabinetWidth.value, cabinetHeight.value);
 
-    // Shrunk only when it would not fit, with a margin for the outline and the lid
+    // Shrunk only when it would not fit, unless it is to fill the canvas. The margin is
+    // for the outline and the lid
     const scale = Math.min(
-      1,
+      props.fill ? Infinity : 1,
       (cabinetWidth.value - 8) / (box.x_units * 30 + box.depth * 10),
       (cabinetHeight.value - 20) / (box.y_units * 30 + box.depth * 10)
     );

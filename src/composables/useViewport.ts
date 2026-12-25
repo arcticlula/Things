@@ -8,8 +8,10 @@ const PHONE_BELOW = 768;
 const readWidth = () => document.documentElement.clientWidth;
 
 const width = ref(readWidth());
+const height = ref(window.innerHeight);
 window.addEventListener('resize', () => {
   width.value = readWidth();
+  height.value = window.innerHeight;
 });
 
 const isStacked = computed(() => width.value < STACK_BELOW);
@@ -23,5 +25,5 @@ export const useViewport = () => {
   // `gutter` is everything beside the canvas: page margins, card and modal padding
   const fitWidth = (max: number, gutter = 90) => computed(() => Math.min(max, width.value - gutter));
 
-  return { isStacked, isPhone, fitWidth };
+  return { isStacked, isPhone, height, fitWidth };
 };

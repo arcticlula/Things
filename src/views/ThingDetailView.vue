@@ -6,7 +6,7 @@
     </n-button>
     <n-layout embedded class="thing-detail-inner-layout">
       <n-card class="thing-detail-card" content-class="thing-detail-card-content">
-        <div class="thing-detail-card-header">
+        <div ref="headerRef" class="thing-detail-card-header">
           <StorageBreadcrumb :id="previewStorage?.id" readonly />
           <div>
             <n-button v-if="thing" quaternary size="small" @click="showUpdateThingModal = true">
@@ -59,8 +59,8 @@ import { IStorage } from '../models/storage.model';
 import { IThing } from '../models/thing.model';
 import { useStorageStore } from '../stores/storage';
 import { useThingStore } from '../stores/thing';
+import { useDrawingSize } from '../composables/useDrawingSize';
 import { useViewport } from '../composables/useViewport';
-import { calculateCanvasDimensions } from '../utils/canvas.utils';
 import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, hydrateCabinet, hydrateOrganizer } from '../utils/storage.utils';
 
 const route = useRoute();
@@ -87,9 +87,7 @@ watch(thing, () => {
   selectedStorageIndex.value = 0;
 });
 
-const { fitWidth } = useViewport();
-const maxCanvasWidth = fitWidth(400);
-const maxCanvasHeight = 400;
+const { isStacked } = useViewport();
 
 const previewStorage = computed(() => {
   if (!thing.value?.storages?.length) return null;
@@ -99,9 +97,13 @@ const previewStorage = computed(() => {
   return (storagesAll.value as IStorage[]).find(s => s.id === stgId) || null;
 });
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth.value, maxCanvasHeight));
-const canvasWidth = computed(() => canvasDimensions.value.width);
-const canvasHeight = computed(() => canvasDimensions.value.height);
+const headerRef = ref<HTMLElement | null>(null);
+// Side by side the drawing has half of the card, less the gap and its margins
+const { canvasWidth, canvasHeight } = useDrawingSize(
+  computed(() => drawnContainer(previewStorage.value, storagesAll.value as IStorage[])),
+  headerRef,
+  { max: { width: 400, height: 400 }, available: width => isStacked.value ? width : Math.floor((width - 16) / 2) - 32 }
+);
 
 const isWide = computed(() => canvasWidth.value > canvasHeight.value);
 
