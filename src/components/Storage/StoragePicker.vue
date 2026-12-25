@@ -15,7 +15,7 @@
       :allStorages="(storagesAll as IStorage[])"
       @navigate="select"
     >
-      <div class="storage-picker-canvas" :style="{ width: canvasMaxWidth + 'px', height: maxHeight + 'px' }">
+      <div class="storage-picker-canvas" :style="{ width: canvasMaxWidth + 'px', height: boxHeight + 'px' }">
         <CanvasBox
           v-if="previewStorage?.type === 'box'"
           :c_width="canvasWidth"
@@ -105,13 +105,19 @@ const hydratedOrganizer = computed(() => hydrateOrganizer(previewStorage.value, 
 const selectedDrawerId = computed(() => getSelectedDrawerId(previewStorage.value));
 const selectedSlotId = computed(() => getSelectedSlotId(previewStorage.value));
 
-const { fitWidth } = useViewport();
+const { isPhone, fitWidth } = useViewport();
 const canvasMaxWidth = fitWidth(props.maxWidth);
 
 const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), canvasMaxWidth.value, props.maxHeight));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
+
+// Beside a list the height stays put as storages are picked; on a phone it would just be a gap
+const boxHeight = computed(() => {
+  if (!isPhone.value) return props.maxHeight;
+  return previewStorage.value ? canvasHeight.value : 200;
+});
 
 const select = (id: string | null) => {
   emit('update:modelValue', id);

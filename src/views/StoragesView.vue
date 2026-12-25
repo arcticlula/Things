@@ -1,5 +1,5 @@
 <template>
-  <n-grid cols="24" x-gap="0 m:24" class="search-storages-grid" :class="{ 'is-wide': isWide, 'is-box': storage?.type === 'box' }" item-responsive responsive="screen">
+  <n-grid cols="24" x-gap="0 m:24" class="search-storages-grid" :class="{ 'is-wide': isWide }" item-responsive responsive="screen">
     <n-gi span="24 m:8">
       <n-layout embedded class="search-storages-layout">
         <StorageList @pick="showDetails"></StorageList>
@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
 
   .search-storages-details-description
     width: 100%
-    margin: 24px 0 0 32px
+    margin: 24px 8px 0 32px
 
   .is-wide
     .search-storages-details
@@ -224,12 +224,11 @@ onBeforeUnmount(() => {
     .search-storages-details-canvas
       margin: 24px 0 0 0
 
+    // Not width: 100%, which would add the margins on top and run past the card
     .search-storages-details-description
-      margin: 16px 0 0 32px
-
-  .is-wide.is-box
-    .search-storages-details-description
-      margin: -24px 0 0 32px
+      align-self: stretch
+      width: auto
+      margin: 16px 8px 0 16px
 
   @media (max-width: 1023px)
     .search-storages-grid
@@ -250,5 +249,7 @@ onBeforeUnmount(() => {
       margin: 16px 0 0
 
     .search-storages-details .search-storages-details-description
-      margin: 16px 0 0
+      align-self: stretch
+      width: auto
+      margin: 16px 0 0 16px
 </style>

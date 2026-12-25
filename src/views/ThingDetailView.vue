@@ -27,7 +27,7 @@
             <CanvasBox v-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" />
             <CanvasCabinet v-else-if="previewStorage?.type === 'cabinet' || previewStorage?.type === 'drawer'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedCabinet" :selectedId="selectedDrawerId" />
             <CanvasOrganizer v-else-if="previewStorage?.type === 'organizer' || previewStorage?.type === 'slot'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedOrganizer" :selectedId="selectedSlotId" />
-            <div class="thing-detail-details-canvas-empty" :style="{ width: '100%', height: '100%', color: 'rgba(255, 255, 255, 0.3)' }" v-else>
+            <div class="thing-detail-details-canvas-empty" :style="{ width: '100%', maxWidth: '300px', height: '300px', color: 'rgba(255, 255, 255, 0.3)' }" v-else>
               <n-empty description="No storage assigned" />
             </div>
           </div>
@@ -177,7 +177,7 @@ const goBack = () => {
     grid-template-columns: minmax(0, 1fr)
 
   .thing-detail-details-description
-    margin: 0
+    margin: 0 0 0 16px
 
   .thing-detail-details-canvas
     order: -1
