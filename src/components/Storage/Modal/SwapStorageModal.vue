@@ -1,7 +1,7 @@
 <template>
   <n-modal v-model:show="show" preset="card" :title="`Swap ${terms.one}`" class="swap-storage-modal" :style="{ width: modalWidth }">
     <div class="swap-content">
-      <n-grid cols="2" x-gap="24">
+      <n-grid cols="1 600:2" x-gap="24" y-gap="16">
         <!-- Left Side: the drawer or slot the swap started from -->
         <n-gi>
           <div class="column-header">Current {{ terms.one }}</div>
@@ -18,7 +18,7 @@
         <n-gi>
           <div class="column-header">Swap With</div>
           <div class="target-selection">
-            <n-cascader :value="targetId || targetContainerId" @update:value="pickTarget" :placeholder="`Select a ${terms.one} to swap with`" check-strategy="all" clearable label-field="name" value-field="id" :options="storageOptions" />
+            <StorageCascader :value="targetId || targetContainerId" @update:value="pickTarget" :placeholder="`Select a ${terms.one} to swap with`" :options="storageOptions" />
           </div>
           <div class="canvas-container" :style="{ height: maxCanvasHeight + 'px' }">
             <CanvasOrganizer v-if="targetContainer && isSlot" :c_width="targetDimensions.width" :c_height="targetDimensions.height" canSelect :storage="targetOrganizer" :selectedId="targetId" @selected="handleSelected" />
@@ -40,9 +40,11 @@
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useViewport } from '../../../composables/useViewport';
 import { useStorageStore } from '../../../stores/storage';
 import { storeToRefs } from 'pinia';
 import { CascaderOption, useMessage } from 'naive-ui';
+import StorageCascader from '../StorageCascader.vue';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
 import { IStorage } from '../../../models/storage.model';
@@ -59,8 +61,9 @@ const message = useMessage();
 
 const modalWidth = ref("90%");
 
-const maxCanvasWidth = 400;
-const maxCanvasHeight = 400;
+const { isPhone, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(400, 125);
+const maxCanvasHeight = computed(() => isPhone.value ? 220 : 400);
 
 const storageStore = useStorageStore();
 const { storagesAll } = storeToRefs(storageStore);
@@ -132,8 +135,8 @@ const pickTarget = (id: string | null) => {
 // A size per side, each cut for the container that side is drawing. One shared size means
 // the target is measured by the current container's proportions, and a cabinet of another
 // shape is left floating in a canvas that does not fit it.
-const currentDimensions = computed(() => calculateCanvasDimensions(drawnContainer(currentStorage.value, storages.value), maxCanvasWidth, maxCanvasHeight));
-const targetDimensions = computed(() => calculateCanvasDimensions(targetContainer.value, maxCanvasWidth, maxCanvasHeight));
+const currentDimensions = computed(() => calculateCanvasDimensions(drawnContainer(currentStorage.value, storages.value), maxCanvasWidth.value, maxCanvasHeight.value));
+const targetDimensions = computed(() => calculateCanvasDimensions(targetContainer.value, maxCanvasWidth.value, maxCanvasHeight.value));
 
 // Every container holding something this one can trade places with
 const storageOptions = computed<CascaderOption[]>(() => {
@@ -243,12 +246,11 @@ const handleSwap = async () => {
     background-color: rgba(255, 255, 255, 0.05)
     border-radius: 8px
     padding: 16px
-    min-height: 400px
     margin-top: 12px
 
 .empty-canvas
-    width: 300px
-    height: 300px
+    width: 100%
+    height: 100%
     display: flex
     align-items: center
     justify-content: center

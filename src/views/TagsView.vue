@@ -12,9 +12,9 @@
         </n-space>
       </n-space>
 
-      <n-grid cols="24" :x-gap="24">
+      <n-grid cols="24" x-gap="0 m:24" :y-gap="16" item-responsive responsive="screen">
         <!-- Left: All Tags -->
-        <n-gi span="6">
+        <n-gi span="24 m:6">
           <n-card title="All Tags" size="small">
             <n-space v-if="ungroupedTags.length > 0" vertical>
                 <n-tag 
@@ -36,7 +36,7 @@
         </n-gi>
 
         <!-- Right: Tag Groups -->
-        <n-gi span="18">
+        <n-gi span="24 m:18">
           <n-card title="Tag Groups" size="small">
             <n-space v-if="tagGroups.length > 0" vertical :size="16">
               <div v-for="group in tagGroups" :key="group.name">
@@ -248,4 +248,8 @@ const handleGroupSaved = async () => {
   .empty
     margin-top: 16px
     margin-bottom: 24px
+
+  @media (max-width: 767px)
+    .tags-view
+      padding: 0
 </style>

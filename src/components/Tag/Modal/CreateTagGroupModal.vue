@@ -1,5 +1,5 @@
 <template>
-  <n-modal :show="show" @update:show="$emit('update:show', $event)" preset="card" title="Create Tag Group" style="width: 500px">
+  <n-modal :show="show" @update:show="$emit('update:show', $event)" preset="card" title="Create Tag Group" style="width: 500px; max-width: 92vw">
     <n-form>
       <n-form-item label="Group Name">
         <n-input v-model:value="newGroupName" placeholder="Enter group name..." @keydown.enter.prevent="createGroup" />

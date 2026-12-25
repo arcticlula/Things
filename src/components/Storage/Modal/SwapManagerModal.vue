@@ -1,18 +1,14 @@
 <template>
   <n-modal v-model:show="show" preset="card" title="Swap Manager" class="swap-manager-modal" :style="{ width: modalWidth }">
     <div class="swap-content">
-      <n-grid cols="2" x-gap="24">
+      <n-grid cols="1 600:2" x-gap="24" y-gap="16">
         <n-gi v-for="side in sides" :key="side.key">
           <div class="column-header">{{ side.header }}</div>
           <div class="side-selection">
-            <n-cascader
+            <StorageCascader
               :value="side.pickedId.value || side.containerId.value"
               @update:value="side.pick"
               :placeholder="side.placeholder"
-              check-strategy="all"
-              clearable
-              label-field="name"
-              value-field="id"
               :options="side.options.value"
             />
           </div>
@@ -62,9 +58,11 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { CascaderOption, useMessage } from 'naive-ui';
 
+import StorageCascader from '../StorageCascader.vue';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
 import { IStorage, IType } from '../../../models/storage.model';
+import { useViewport } from '../../../composables/useViewport';
 import { useStorageStore } from '../../../stores/storage';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 import { buildSwapOptions, getParentId, hydrateCabinet, hydrateOrganizer, isSwappableType, validateSwapCompatibility } from '../../../utils/storage.utils';
@@ -77,8 +75,9 @@ const emit = defineEmits(['update:showModal']);
 const message = useMessage();
 
 const modalWidth = ref('90%');
-const maxCanvasWidth = 380;
-const maxCanvasHeight = 400;
+const { isPhone, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(380, 125);
+const maxCanvasHeight = computed(() => isPhone.value ? 220 : 400);
 
 const storageStore = useStorageStore();
 const { storagesAll } = storeToRefs(storageStore);
@@ -115,7 +114,7 @@ const useSide = (key: 'from' | 'to', header: string, other: () => IStorage | nul
   const container = computed(() => byId(containerId.value));
   const picked = computed(() => byId(pickedId.value));
 
-  const dimensions = computed(() => calculateCanvasDimensions(container.value, maxCanvasWidth, maxCanvasHeight));
+  const dimensions = computed(() => calculateCanvasDimensions(container.value, maxCanvasWidth.value, maxCanvasHeight.value));
 
   // Each side offers what the other one can actually trade places with. With neither
   // side picked, every division is still on the table.

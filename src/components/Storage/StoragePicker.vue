@@ -1,14 +1,10 @@
 <template>
   <div class="storage-picker">
     <div class="storage-picker-select">
-      <n-cascader
+      <StorageCascader
         :value="modelValue"
         :placeholder="placeholder"
         :options="storageOptions"
-        check-strategy="all"
-        label-field="name"
-        value-field="id"
-        clearable
         @update:value="select"
       />
       <slot name="action"></slot>
@@ -19,7 +15,7 @@
       :allStorages="(storagesAll as IStorage[])"
       @navigate="select"
     >
-      <div class="storage-picker-canvas" :style="{ width: maxWidth + 'px', height: maxHeight + 'px' }">
+      <div class="storage-picker-canvas" :style="{ width: canvasMaxWidth + 'px', height: boxHeight + 'px' }">
         <CanvasBox
           v-if="previewStorage?.type === 'box'"
           :c_width="canvasWidth"
@@ -61,11 +57,13 @@
 import { storeToRefs } from 'pinia';
 import { computed } from 'vue';
 
+import StorageCascader from './StorageCascader.vue';
 import CanvasBox from '../Canvas/CanvasBox.vue';
 import CanvasCabinet from '../Canvas/CanvasCabinet.vue';
 import CanvasNavigation from '../Canvas/CanvasNavigation.vue';
 import CanvasOrganizer from '../Canvas/CanvasOrganizer.vue';
 
+import { useViewport } from '../../composables/useViewport';
 import { IStorage } from '../../models/storage.model';
 import { useStorageStore } from '../../stores/storage';
 import { calculateCanvasDimensions } from '../../utils/canvas.utils';
@@ -107,10 +105,19 @@ const hydratedOrganizer = computed(() => hydrateOrganizer(previewStorage.value, 
 const selectedDrawerId = computed(() => getSelectedDrawerId(previewStorage.value));
 const selectedSlotId = computed(() => getSelectedSlotId(previewStorage.value));
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), props.maxWidth, props.maxHeight));
+const { isPhone, fitWidth } = useViewport();
+const canvasMaxWidth = fitWidth(props.maxWidth);
+
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), canvasMaxWidth.value, props.maxHeight));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
+
+// Beside a list the height stays put as storages are picked; on a phone it would just be a gap
+const boxHeight = computed(() => {
+  if (!isPhone.value) return props.maxHeight;
+  return previewStorage.value ? canvasHeight.value : 200;
+});
 
 const select = (id: string | null) => {
   emit('update:modelValue', id);

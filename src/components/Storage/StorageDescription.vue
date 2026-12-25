@@ -1,19 +1,20 @@
 <template>
-  <n-h2 prefix="bar" align-text> Storage </n-h2>
+  <div v-if="storage" class="storage-heading">
+    <n-h2 prefix="bar" align-text class="storage-heading-name">{{ storage.name }}</n-h2>
+    <n-button v-if="canHoldThings" size="small" secondary type="primary" @click="showCreateThingModal = true">
+      <template #icon><n-icon :component="Add" /></template>
+      Add thing here
+    </n-button>
+  </div>
+  <n-text v-if="isEmpty" depth="3">Nothing in here yet.</n-text>
     <n-descriptions label-placement="top" :column="1">
-      <n-descriptions-item>
-        <template #label><n-text type="warning">Name</n-text></template>
-        <div class="storage-background">
-          {{ storage?.name }}
-        </div>
-      </n-descriptions-item>
       <n-descriptions-item v-if="storage?.description"> 
         <template #label><n-text type="warning">Description</n-text></template>
         <div class="storage-background">
           {{ storage?.description }}
         </div>
       </n-descriptions-item>
-      <n-descriptions-item v-if="storage?.storages?.length > 0">
+      <n-descriptions-item v-if="childStorages.length > 0">
         <template #label><n-text type="warning">Storages</n-text></template>
         <div class="storage-background">
           <n-button class="storages-list-button" v-for="childStorage in childStorages" :key="childStorage.id" strong secondary size="tiny" @click="goToStorage(childStorage.id)">
@@ -21,7 +22,7 @@
           </n-button>
         </div>
       </n-descriptions-item>
-      <n-descriptions-item v-if="storage?.things?.length > 0">
+      <n-descriptions-item v-if="childThings.length > 0">
         <template #label><n-text type="warning">Things</n-text></template>
         <div class="storage-background">
           <div class="things-toolbar" v-if="selectedThings.length > 0">
@@ -64,10 +65,12 @@
     :fromStorageId="(storageId as string)"
     @moved="clearSelection"
   />
+  <CreateThingModal v-if="showCreateThingModal" v-model:showModal="showCreateThingModal" :initialStorageId="storageId" />
   <UpdateThingModal v-if="showUpdateThingModal" v-model:showModal="showUpdateThingModal" />
 </template>
 
 <script setup lang="ts">
+import Add from '@vicons/carbon/Add';
 import Close from '@vicons/carbon/Close';
 import Edit from '@vicons/carbon/Edit';
 import Move from '@vicons/carbon/Move';
@@ -76,11 +79,11 @@ import { useMessage } from 'naive-ui';
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 
+import CreateThingModal from '../Thing/Modal/CreateThingModal.vue';
 import MoveThingsModal from '../Thing/Modal/MoveThingsModal.vue';
 import UpdateThingModal from '../Thing/Modal/UpdateThingModal.vue';
 
 import { IStorage } from '../../models/storage.model';
-import { IThing } from '../../models/thing.model';
 import { useStorageStore } from '../../stores/storage';
 import { useThingStore } from '../../stores/thing';
 import { compareStorages } from '../../utils/storage.utils';
@@ -89,12 +92,13 @@ const message = useMessage();
 
 const showMoveThingsModal = ref(false);
 const showUpdateThingModal = ref(false);
+const showCreateThingModal = ref(false);
 const unassigning = ref(false);
 
 const storageStore = useStorageStore();
 const thingStore = useThingStore();
 
-const { storageId, storage } = storeToRefs(storageStore);
+const { storageId, storage, storageThings } = storeToRefs(storageStore);
 
 // The document's `storages` and `things` arrays are in the order entries were added to
 // them — and moving a storage re-adds it at the end — so they are sorted for display
@@ -104,9 +108,14 @@ const childStorages = computed(() =>
 );
 
 const childThings = computed(() =>
-  [...((storage.value?.things || []) as IThing[])]
+  [...storageThings.value]
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' }))
 );
+
+// A cabinet or an organizer only holds its drawers or slots
+const canHoldThings = computed(() => ['box', 'drawer', 'slot'].includes(storage.value?.type || ''));
+
+const isEmpty = computed(() => canHoldThings.value && childThings.value.length === 0 && childStorages.value.length === 0);
 
 // Clicking a thing picks it out of the list rather than editing it — the pencil on hover
 // is what edits it — so a whole handful can be moved or unassigned in one go
@@ -211,4 +220,23 @@ const openThingUpdateModal = (id: string) => {
   transition: opacity 0.2s ease
   &:hover
     opacity: 1 !important
+
+ .storage-heading
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  justify-content: space-between
+  gap: 8px 16px
+  margin-bottom: 16px
+
+ .storage-heading-name
+  margin: 0
+
+ // Touch screens have no hover to bring the pencil up with
+ @media (hover: none)
+  .thing-item .things-list-button
+    margin-right: 22px
+  .thing-item .thing-edit-icon
+    opacity: 0.6
+    pointer-events: auto
 </style>

@@ -49,8 +49,10 @@ import { useMessage } from "naive-ui";
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
-import { IBox, IDrawBox, IStorageThings, IUpdateBox, IUpdateBoxForm } from "../../../models/storage.model";
+import { IDrawBox, IUpdateBox, IUpdateBoxForm } from "../../../models/storage.model";
+import { useViewport } from '../../../composables/useViewport';
 import { useStorageStore } from '../../../stores/storage';
+import { buildParentOptions } from "../../../utils/storage.utils";
 
 import CanvasBox from "../../Canvas/CanvasBox.vue";
 
@@ -67,12 +69,13 @@ const canvasBoxRef = ref<InstanceType<typeof CanvasBox> | null>(null);
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storage, boxColors } = storeToRefs(storageStore);
+const { storage, storagesThings, storagesById, boxColors } = storeToRefs(storageStore);
 
 const modalWidth = ref("90%");
 
-const canvasWidth = 400;
-const canvasHeight = 400;
+const { isPhone, fitWidth } = useViewport();
+const canvasWidth = fitWidth(400);
+const canvasHeight = computed(() => isPhone.value ? 260 : 400);
 
 const materialOptions = [
   { label: "Plastic", value: "plastic" },
@@ -106,22 +109,7 @@ const show = computed({
   set: (value: boolean) => emit("update:showModal", value),
 });
 
-const storageOptions = computed(() => {
-  const temp = storageStore.storagesThings.reduce((result, item) => {
-    const sameStorage = item.id === storage.value?.id;
-    const parentIsStorage = item?.parent?.id === storage.value?.id
-    // Make sure user cannot choose the storage itself and another storage that is the child of the storage itself
-    if (!sameStorage && !parentIsStorage) {
-      result.push({
-        value: item.id,
-        label: buildLabel(item as IBox)
-      });
-    }
-    return result;
-  }, []);
-  
-  return temp.sort((a: { label: string; }, b: { label: string; }) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));;
-});
+const storageOptions = computed(() => buildParentOptions(storagesThings.value, storagesById.value, storage.value?.id));
 
 onMounted(async () => {
   updateModalWidth();
@@ -133,14 +121,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener("resize", updateModalWidth);
 });
-
-const buildLabel = (storage: IBox): string => {
-  if (storage?.parent) {
-    return `${buildLabel(storage.parent as IStorageThings)} / ${storage.name}`;
-  } else {
-    return storage?.name;
-  }
-};
 
 const updateModalWidth = () => {
   const width = window.innerWidth;
@@ -233,4 +213,13 @@ const drawStorage = async () => {
   margin-left: 16px
   flex-shrink: 0
 
+@media (max-width: 767px)
+  .update-storage
+    grid-template-columns: minmax(0, 1fr)
+    gap: 8px
+    margin-bottom: 16px
+
+  .update-storage-canvas
+    justify-self: center
+    margin-left: 0
 </style>

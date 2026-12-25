@@ -1,109 +1,159 @@
 <template>
-    <n-modal :show="show" @update:show="closeModal" preset="card" title="Create New Storage" :style="{ width: modalWidth }" :mask-closable="false">
-      <div class="create-storage">
-        <n-form class="create-storage-form" ref="formRef" :model="formValue" :rules="formRules" size="small">
-          <n-grid cols="24" item-responsive responsive="screen">
-            <n-form-item-gi span="24 m:24" label="Name" path="name">
-              <n-input v-model:value="formValue.name" type="text" placeholder="Enter name..." />
-            </n-form-item-gi>
-            <n-form-item-gi span="24 m:24" label="Description" path="description">
-              <n-input v-model:value="formValue.description" type="textarea" placeholder="Enter description..." />
-            </n-form-item-gi>
-            <n-form-item-gi :span="formLayout.typeSpan" label="Type" path="type">
-              <n-cascader v-model:value="typeMaterial" placeholder="Select type/material of storage" check-strategy="child" :options="typeOptions" @update:value="resetDivisionsAndRedraw" />
-            </n-form-item-gi>
-            <n-form-item-gi :span="formLayout.xSpan" :offset="formLayout.xOffset" :label="formLayout.xLabel">
-              <n-input-number v-model:value="formValue.x_units" min="1" @update:value="drawStorage" :validator="validateX"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="formLayout.ySpan" offset="1" :label="formLayout.yLabel">
-              <n-input-number v-model:value="formValue.y_units" min="1" @update:value="drawStorage" :validator="validateY"/>
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'box' || type === 'organizer'" span="24" label="Does it have a papa?" path="parent">
-              <n-select v-model:value="formValue.parent" placeholder="Does it have a papa?" filterable :options="storageOptions" />
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'box'" span="5" label="Depth">
-              <n-input-number v-model:value="formValue.depth" min="1" @update:value="drawStorage"/>
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'box'" span="15" offset="1" label="Color">
-              <n-color-picker v-model:value="formValue.color" :show-alpha="false" @update:value="drawStorage" :modes="['hex']" :swatches="boxColors" />
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'box'" span="2" offset="1" label="Lid">
-              <n-switch v-model:value="formValue.boxLid" @update:value="drawStorage" />
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="21" :label="type === 'organizer' ? 'Slot Name' : 'Drawer Name'">
-              <n-input v-model:value="formValue.division.name">  
-                <template v-if="formValue.autoIncrement" #suffix>{{ divisions.length + 1 }}</template>              
-              </n-input>
-            </n-form-item-gi>
-            <n-form-item-gi style="justify-self: flex-end;" v-if="type === 'cabinet' || type === 'organizer'" span="2" offset="1" label="Auto">
-              <n-switch v-model:value="formValue.autoIncrement" @update:value="drawStorage" />
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="5" :label="type === 'organizer' ? 'Slot Width' : 'Drawer Width'">
-              <n-input-number v-model:value="formValue.division.x_units" min="1" :max="formValue.x_units" >
-                <template #suffix>u.</template>              
-              </n-input-number>
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="5" offset="1" :label="type === 'organizer' ? 'Slot Height' : 'Drawer Height'">
-              <n-input-number v-model:value="formValue.division.y_units" min="1" :max="formValue.y_units">
-                <template #suffix>u.</template>              
-              </n-input-number>
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="5" offset="1" :label="type === 'organizer' ? 'Slot Ratio' : 'Drawer Ratio'">
-              <n-input-number v-model:value="formValue.ratio" min="0.1" max="10" step="0.1" @update:value="drawStorage">
+  <n-modal
+    :show="show"
+    preset="card"
+    :title="cloneFrom ? `Clone ${cloneFrom.name}` : 'Create New Storage'"
+    :style="{ width: 'min(1080px, 95vw)' }"
+    :mask-closable="false"
+    @update:show="closeModal"
+  >
+    <div class="create-storage">
+      <n-form ref="formRef" class="create-storage-form" :model="formValue" :rules="formRules" @submit.prevent="createStorage(false)">
+        <div class="type-options" role="radiogroup" aria-label="Type of storage">
+          <button
+            v-for="option in typeOptions"
+            :key="option.value"
+            type="button"
+            role="radio"
+            class="type-option"
+            :class="{ 'is-active': type === option.value }"
+            :aria-checked="type === option.value"
+            @click="selectType(option.value)"
+          >
+            <n-icon :component="option.icon" size="22" />
+            <span class="type-option-name">{{ option.label }}</span>
+            <span class="type-option-hint">{{ option.hint }}</span>
+          </button>
+        </div>
+
+        <n-form-item label="Name" path="name">
+          <n-input ref="nameRef" v-model:value="formValue.name" :placeholder="`e.g. ${typeOption.example}`" @keydown.enter.prevent="createStorage(false)" />
+        </n-form-item>
+
+        <div class="form-row">
+          <n-form-item v-if="typeOption.materials.length > 1" class="material-item" label="Material">
+            <n-radio-group :value="material" @update:value="selectMaterial">
+              <n-radio-button v-for="option in typeOption.materials" :key="option" :value="option" :label="materialLabels[option]" />
+            </n-radio-group>
+          </n-form-item>
+          <n-form-item v-if="type === 'box'" label="Lid">
+            <n-switch v-model:value="formValue.boxLid" />
+          </n-form-item>
+        </div>
+
+        <n-form-item v-if="type !== 'cabinet'" label="Kept inside">
+          <n-select v-model:value="formValue.parent" placeholder="Nothing, it stands on its own" filterable clearable :options="storageOptions" />
+          <template #feedback>
+            <n-button v-if="parentSuggestion" text type="primary" size="small" @click="formValue.parent = parentSuggestion.value">
+              Put it in {{ parentSuggestion.label }}
+            </n-button>
+          </template>
+        </n-form-item>
+
+        <div class="form-row">
+          <n-form-item :label="type === 'box' ? 'Width' : 'Columns'">
+            <n-input-number :value="formValue.x_units" :min="1" :max="MAX_GRID_UNITS" :precision="0" @update:value="setSize('x_units', $event)" />
+          </n-form-item>
+          <n-form-item :label="type === 'box' ? 'Height' : 'Rows'">
+            <n-input-number :value="formValue.y_units" :min="1" :max="MAX_GRID_UNITS" :precision="0" @update:value="setSize('y_units', $event)" />
+          </n-form-item>
+          <n-form-item v-if="type === 'box'" label="Depth">
+            <n-input-number :value="formValue.depth" :min="1" :max="MAX_GRID_UNITS" :precision="0" @update:value="setSize('depth', $event)" />
+          </n-form-item>
+        </div>
+
+        <n-form-item v-if="type === 'box'" label="Color">
+          <div class="color-options">
+            <button
+              v-for="color in colorOptions"
+              :key="color"
+              type="button"
+              class="color-option"
+              :class="{ 'is-active': color.toLowerCase() === formValue.color.toLowerCase() }"
+              :style="{ background: color }"
+              :aria-label="`Use color ${color}`"
+              :aria-pressed="color.toLowerCase() === formValue.color.toLowerCase()"
+              @click="pickColor(color)"
+            />
+            <n-color-picker class="color-picker" :value="formValue.color" :show-alpha="false" :modes="['hex']" :swatches="boxColors" @update:value="pickColor" />
+          </div>
+        </n-form-item>
+
+        <div v-else class="form-row">
+          <n-form-item :label="`${capitalize(term)} shape`">
+            <div class="shape-fields">
+              <n-select :value="customShape ? 'custom' : formValue.ratio" :options="shapeOptions" @update:value="selectShape" />
+              <n-input-number v-if="customShape" :value="formValue.ratio" :min="0.1" :max="10" :step="0.1" @update:value="formValue.ratio = $event || formValue.ratio">
                 <template #suffix>w/h</template>
               </n-input-number>
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="4" offset="1">
-              <n-button-group vertical style="width: 100%; margin-top: -28px">
-                <n-button @click="addDivision('row')">
-                  Add
-                  <template #icon>
-                    <n-icon><ArrowForward /></n-icon>
-                  </template>
-                </n-button>
-                <n-button @click="addDivision('column')">
-                  <template #icon>
-                    <n-icon><ArrowDown /></n-icon>
-                  </template>
-                  Add
-                </n-button>
-              </n-button-group>
-            </n-form-item-gi>
-            <n-form-item-gi v-if="type === 'cabinet' || type === 'organizer'" span="1" offset="1">
-              <n-button @click="undo" :disabled="divisions.length == 0" type="info" >
-                <n-icon :component="Undo" />
-              </n-button>
-            </n-form-item-gi>
-          </n-grid>
-        </n-form>
-        <div class="create-storage-canvas" :style="{ width: maxCanvasWidth + 'px', height: maxCanvasHeight + 'px' }">
-          <CanvasBox v-if="type === 'box'" ref="canvasBoxRef" :c_width="canvasWidth" :c_height="canvasHeight" />
-          <CanvasCabinet v-else-if="type === 'cabinet'" ref="canvasCabinetRef" :c_width="canvasWidth" :c_height="canvasHeight" />    
-          <CanvasOrganizer v-else-if="type === 'organizer'" ref="canvasOrganizerRef" :c_width="canvasWidth" :c_height="canvasHeight" />    
+            </div>
+          </n-form-item>
+          <n-form-item :label="`${capitalize(term)} names`">
+            <n-input v-model:value="prefix" class="prefix-input" :placeholder="capitalize(term)">
+              <template #suffix><n-text depth="3">1, 2, 3…</n-text></template>
+            </n-input>
+          </n-form-item>
         </div>
+
+        <n-form-item label="Description" :show-feedback="false">
+          <n-input v-model:value="formValue.description" type="textarea" placeholder="Optional" :autosize="{ minRows: 1, maxRows: 4 }" />
+        </n-form-item>
+      </n-form>
+
+      <div class="create-storage-preview">
+        <CanvasBox v-if="type === 'box'" :c_width="previewSize" :c_height="boxPreviewHeight" :storage="previewBox" fill />
+        <template v-else>
+          <LayoutEditor
+            :key="layoutKey"
+            :cells="cells"
+            :columns="formValue.x_units"
+            :rows="formValue.y_units"
+            :ratio="formValue.ratio"
+            :material="material"
+            :prefix="prefix"
+            :term="term"
+            :maxWidth="previewSize"
+            :maxHeight="400"
+            @update:cells="updateCells"
+          />
+          <div class="layout-summary">
+            <n-text depth="3">{{ cells.length }} {{ term }}{{ cells.length === 1 ? '' : 's' }}</n-text>
+            <n-button text size="small" :disabled="history.length === 0" @click="undo">
+              <template #icon><n-icon :component="Undo" /></template>
+              Undo
+            </n-button>
+          </div>
+        </template>
       </div>
-      <n-space justify="end" :style="{ width: '100%', 'margin-top': '16px' }">
-        <n-button type="primary" @click="createStorage">Save</n-button>
-        <n-button @click="show = false">Cancel</n-button>
-      </n-space>
-    </n-modal>
+    </div>
+
+    <template #footer>
+      <div class="create-storage-actions">
+        <n-button :disabled="!!saving" @click="closeModal(false)">Cancel</n-button>
+        <n-button :loading="saving === 'another'" :disabled="!!saving" @click="createStorage(true)">Create and add another</n-button>
+        <n-button type="primary" :loading="saving === 'once'" :disabled="!!saving" @click="createStorage(false)">Create {{ typeOption.label.toLowerCase() }}</n-button>
+      </div>
+    </template>
+  </n-modal>
 </template>
 
 <script setup lang="ts">
 import Undo from '@vicons/carbon/Undo';
-import { ArrowForward, ArrowDown } from '@vicons/ionicons5';
-import type { CascaderOption, FormInst } from 'naive-ui';
+import { CubeOutline, FileTrayStackedOutline, GridOutline } from '@vicons/ionicons5';
+import type { FormInst, InputInst } from 'naive-ui';
 import { useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
-import { computed, nextTick, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
-import { IBox, ICabinet, IContainer, ICreateBox, ICreateCabinet, ICreateDivision, ICreateOrganizer, ICreateStorageForm, IDrawBox, IDrawCabinet, IDrawOrganizer, IMaterial, IOrganizer, IStorage, ITypeContainer } from '../../../models/storage.model';
+import { IBoxMaterial, ICabinetMaterial, ICreateDivision, IOrganizerMaterial, IStorage, ITypeContainer } from '../../../models/storage.model';
 import { useStorageStore } from '../../../stores/storage';
+import { cellLabel, fitLayout, ILayoutCell, MAX_DIVISIONS, MAX_GRID_UNITS, nextName } from '../../../utils/layout.utils';
+import { buildParentOptions, getParentId } from '../../../utils/storage.utils';
 
 import CanvasBox from '../../Canvas/CanvasBox.vue';
-import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
-import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
-import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
+import LayoutEditor from '../LayoutEditor.vue';
+
+type Material = IBoxMaterial | ICabinetMaterial | IOrganizerMaterial;
 
 const props = defineProps<{
   showModal: boolean;
@@ -119,574 +169,444 @@ const show = computed({
   set: (value: boolean) => emit('update:showModal', value)
 });
 
-const canvasBoxRef = ref<InstanceType<typeof CanvasBox> | null>(null);
-const canvasCabinetRef = ref<InstanceType<typeof CanvasCabinet> | null>(null);
-const canvasOrganizerRef = ref<InstanceType<typeof CanvasOrganizer> | null>(null);
-
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storagesThings, boxColors } = storeToRefs(storageStore);
+const { storage, storagesThings, storagesById, boxColors } = storeToRefs(storageStore);
 
-const modalWidth = ref('90%');
+const DEFAULT_COLORS: Record<IBoxMaterial, string> = { plastic: '#A0D0FF', cardboard: '#755C43' };
 
-const maxCanvasWidth = 400;
-const maxCanvasHeight = 400;
+const materialLabels: Record<Material, string> = { plastic: 'Plastic', wood: 'Wood', metal: 'Metal', cardboard: 'Cardboard' };
 
-const previewStorage = computed(() => {
-  const common = {
-    type: type.value,
-    material: material.value,
-    x_units: formValue.value.x_units,
-    y_units: formValue.value.y_units,
-  };
+const typeOptions: { value: ITypeContainer; label: string; hint: string; example: string; icon: typeof CubeOutline; materials: Material[] }[] = [
+  { value: 'cabinet', label: 'Cabinet', hint: 'Has drawers', example: 'Workshop cabinet', icon: FileTrayStackedOutline, materials: ['plastic', 'wood', 'metal'] },
+  { value: 'organizer', label: 'Organizer', hint: 'Has slots', example: 'Screw organizer', icon: GridOutline, materials: ['plastic'] },
+  { value: 'box', label: 'Box', hint: 'One open space', example: 'Cable box', icon: CubeOutline, materials: ['plastic', 'cardboard'] }
+];
 
-  if (type.value === 'cabinet') {
-    return { ...common, ratio: formValue.value.ratio, drawers: divisions.value };
-  } else if (type.value === 'organizer') {
-    return { ...common, ratio: formValue.value.ratio, slots: divisions.value };
-  } else {
-    return { ...common, depth: formValue.value.depth, lid: formValue.value.boxLid };
-  }
-});
+const DEFAULT_SIZES: Record<ITypeContainer, { x_units: number; y_units: number }> = {
+  cabinet: { x_units: 3, y_units: 7 },
+  organizer: { x_units: 4, y_units: 3 },
+  box: { x_units: 4, y_units: 3 }
+};
 
-const canvasDimensions = computed(() => {
-  return calculateCanvasDimensions(previewStorage.value, maxCanvasWidth, maxCanvasHeight);
-});
+const type = ref<ITypeContainer>('cabinet');
+const material = ref<Material>('plastic');
+const typeOption = computed(() => typeOptions.find(({ value }) => value === type.value)!);
+const term = computed(() => (type.value === 'organizer' ? 'slot' : 'drawer'));
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 
-const canvasWidth = computed(() => canvasDimensions.value.width);
-const canvasHeight = computed(() => canvasDimensions.value.height);
+const formRef = ref<FormInst | null>(null);
+const nameRef = ref<InputInst | null>(null);
 
-const type: Ref<ITypeContainer> = ref('cabinet');
-let lastType: ITypeContainer = 'cabinet';
-const material: Ref<IMaterial> = ref('plastic');
-const divisions = ref<ICreateDivision[]>([]);
-const divisionHistory = ref<ICreateDivision[][]>([]); // History of division arrays
-
-const formRef = ref<FormInst | null>(null)
-
-const formValue = ref<ICreateStorageForm>({
-  name: "",
-  description: "",
-  typeMaterial: 'cabinet-plastic',
-  x_units: 3,
-  y_units: 7,
-  ratio: 1.0,
-  parent: '',
+const formValue = ref({
+  name: '',
+  description: '',
+  ...DEFAULT_SIZES.cabinet,
+  ratio: 1,
+  parent: null as string | null,
   depth: 2,
   boxLid: false,
-  color: '#755C43',
-  autoIncrement: false,
-  division: {
-    name: '',
-    x_units: 1,
-    y_units: 1
-  }
+  color: DEFAULT_COLORS.plastic
 });
 
 const formRules = {
   name: {
     required: true,
-    message: 'Please input the storage\'s name',
-    trigger: ['input', 'blur']
+    whitespace: true,
+    message: 'Give it a name so you can find it later',
+    // Not on blur: the field has focus from the start, so any other click would raise it
+    trigger: 'input'
   }
-}
+};
 
-const formLayoutConfig = {
-  cabinet: {
-    typeSpan: 12,
-    xSpan: 5,
-    xOffset: 1,
-    xLabel: "Width",
-    ySpan: 5,
-    yLabel: "Height",
-  },
-  organizer: {
-    typeSpan: 12,
-    xSpan: 5,
-    xOffset: 1,
-    xLabel: "Width",
-    ySpan: 5,
-    yLabel: "Height",
-  },
-  box: {
-    typeSpan: 12,
-    xSpan: 5,
-    xOffset: 1,
-    xLabel: "Width",
-    ySpan: 5,
-    yLabel: "Height",
-  }
-}
+// Until a size or a color is chosen by hand, each type and material brings its own
+const sizeTouched = ref(false);
+const colorTouched = ref(false);
 
-const formLayout = computed(() => formLayoutConfig[type.value]);
+const prefix = ref('Drawer');
+const cells = ref<ILayoutCell[]>([]);
+const history = ref<{ cells: ILayoutCell[]; x_units: number; y_units: number }[]>([]);
+// Changing it starts the layout editor afresh, with nothing selected
+const layoutKey = ref(0);
 
-const typeMaterial = computed<string>({
-  get: (): string  => `${type.value}-${material.value}`,
-  set: (value) => [type.value, material.value] = value.split('-') as [ITypeContainer, IMaterial]
-});
+const saving = ref<'once' | 'another' | null>(null);
 
-const typeOptions: CascaderOption[] = [
-  { label:'Cabinet', value: 'cabinet', children: [ 
-    { label:'Plastic', value: 'cabinet-plastic' }, 
-    { label:'Wood', value: 'cabinet-wood' }, 
-    { label:'Metal', value: 'cabinet-metal' }
-  ]},
-  { label:'Organizer', value: 'organizer', children: [ 
-    { label:'Plastic', value: 'organizer-plastic' }
-  ]},
-  { label:'Box', value: 'box', children: [
-    { label:'Plastic', value: 'box-plastic' }, 
-    { label:'Cardboard', value: 'box-cardboard' } 
-  ]}
+const shapeOptions = [
+  { value: 0.5, label: 'Tall (1:2)' },
+  { value: 1, label: 'Square (1:1)' },
+  { value: 1.5, label: 'Slightly wide (3:2)' },
+  { value: 2, label: 'Wide (2:1)' },
+  { value: 3, label: 'Very wide (3:1)' },
+  { value: 4, label: 'Extra wide (4:1)' },
+  { value: 'custom', label: 'Custom' }
 ];
+const customShape = ref(false);
 
-const storageOptions = computed(() => {
-  return storagesThings.value.map((storage) => {
-    return {
-      value: storage.id,
-      label: buildLabel(storage as IContainer),
-    }
-  })
-  .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
+const selectShape = (value: number | 'custom') => {
+  customShape.value = value === 'custom';
+  if (value !== 'custom') formValue.value.ratio = value;
+};
+
+const storageOptions = computed(() => buildParentOptions(storagesThings.value, storagesById.value));
+
+// Whatever is open in the list is the likeliest place for a new box, but only a guess
+const parentSuggestion = computed(() =>
+  formValue.value.parent ? undefined : storageOptions.value.find(({ value }) => value === storage.value?.id)
+);
+
+const colorOptions = computed(() => {
+  const colors = [...Object.values(DEFAULT_COLORS), ...boxColors.value].map(color => color.toUpperCase());
+  return [...new Set(colors)].slice(0, 10);
 });
 
-const resetForm = () => {
-  formValue.value = {
-    name: "",
-    description: "",
-    typeMaterial: 'cabinet-plastic',
-    x_units: 3,
-    y_units: 7,
-    ratio: 1.0,
-    parent: '',
-    depth: 2,
-    boxLid: false,
-    color: '#755C43',
-    autoIncrement: false,
-    division: {
-      name: '',
-      x_units: 1,
-      y_units: 1
-    }
-  };
-  type.value = 'cabinet';
-  material.value = 'plastic';
-  divisions.value = [];
-  divisionHistory.value = [];
-}
+const windowWidth = ref(window.innerWidth);
+// Less the padding of the window and of the panel around the preview
+const previewSize = computed(() => Math.min(400, Math.floor(windowWidth.value * 0.95) - 88));
+const boxPreviewHeight = computed(() => Math.min(previewSize.value, 300));
 
-const getLayout = (): boolean[][] => {
-  const { x_units, y_units } = formValue.value;
-  const layout = Array.from({ length: y_units }, () => Array.from({ length: x_units }, () => false));
+const previewBox = computed(() => ({
+  type: 'box',
+  material: material.value,
+  x_units: formValue.value.x_units,
+  y_units: formValue.value.y_units,
+  depth: formValue.value.depth,
+  lid: formValue.value.boxLid,
+  color: formValue.value.color
+} as unknown as IStorage));
 
-  divisions.value.forEach(({ x_pos, y_pos, x_units, y_units }) => {
-    for (let yu = 0; yu < y_units; yu++) {
-      for (let xu = 0; xu < x_units; xu++) {
-        layout[y_pos + yu][x_pos + xu] = true;
-      }
-    }
-  });
+const resetLayout = (from: ILayoutCell[] = []) => {
+  cells.value = fitLayout(from, formValue.value.x_units, formValue.value.y_units);
+  history.value = [];
+  layoutKey.value++;
+};
 
-  return layout;
-}
+const selectType = (value: ITypeContainer) => {
+  if (value === type.value) return;
 
-const drawStorage = async () => {
-  await nextTick();
-  if(type.value === "box") {
-    const box: IDrawBox = {
-      material: material.value,
-      x_units: formValue.value.x_units,
-      y_units: formValue.value.y_units,
-      depth: formValue.value.depth,
-      lid: formValue.value.boxLid,
-      color: formValue.value.color,
-    }
-    canvasBoxRef.value?.draw(box);
-  } 
-  else if(type.value === "cabinet") {
-    const cabinet: IDrawCabinet = {
-      material: material.value,
-      ratio: formValue.value.ratio,
-      x_units: formValue.value.x_units,
-      y_units: formValue.value.y_units,
-      drawers: divisions.value
-    }
-    canvasCabinetRef.value?.draw(cabinet);
-  }
-  else if(type.value === "organizer") {
-    const organizer: IDrawOrganizer = {
-      material: material.value,
-      ratio: formValue.value.ratio,
-      x_units: formValue.value.x_units,
-      y_units: formValue.value.y_units,
-      slots: divisions.value
-    }
-    canvasOrganizerRef.value?.draw(organizer);
-  }
-}
+  type.value = value;
+  if (!typeOption.value.materials.includes(material.value)) material.value = typeOption.value.materials[0];
+  if (!sizeTouched.value) Object.assign(formValue.value, DEFAULT_SIZES[value]);
 
-const populateFromClone = () => {
-  if (!props.cloneFrom) return;
-
-  const storage = props.cloneFrom;
-  
-  formValue.value.name = storage.name + ' (Clone)';
-  formValue.value.description = storage.description;
-  formValue.value.x_units = storage.x_units;
-  formValue.value.y_units = storage.y_units;
-  
-  type.value = storage.type as ITypeContainer;
-  if ('material' in storage) {
-    material.value = storage.material as IMaterial;
-  }
-
-  if (storage.type === 'box') {
-    const box = storage as IBox;
-    formValue.value.depth = box.depth;
-    formValue.value.boxLid = box.lid;
-    formValue.value.color = box.color || '#755C43';
-  } 
-  else if (storage.type === 'cabinet') {
-    const cabinet = storage as ICabinet;
-    formValue.value.ratio = cabinet.ratio;
-    
-    if (cabinet.drawers) {
-      divisions.value = cabinet.drawers.map(d => ({
-        name: "-",
-        type: 'drawer',
-        description: "",
-        x_pos: d.x_pos,
-        y_pos: d.y_pos,
-        x_units: d.x_units,
-        y_units: d.y_units
-      }));
-    }
-  } 
-  else if (storage.type === 'organizer') {
-    const org = storage as unknown as IOrganizer;
-    formValue.value.ratio = org.ratio;
-    if (org.parent && 'id' in org.parent) {
-        formValue.value.parent = org.parent.id;
-    }
-
-    if (org.slots) {
-       divisions.value = org.slots.map(s => ({
-        name: "-",
-        type: 'slot',
-        description: "",
-        x_pos: s.x_pos,
-        y_pos: s.y_pos,
-        x_units: s.x_units,
-        y_units: s.y_units,
-      }));
-    }
-  }
-
-  drawStorage();
-}
-
-watch(show, (newVal) => {
-  if (newVal) {
-    if (props.cloneFrom) {
-      // console.log('cloneFrom', props.cloneFrom);
-      populateFromClone();
-    } else {
-       resetForm();
-    }
-    // Also need to handle window resize listener which is in onMounted
-    // And colors
-  }
-}, { immediate: true });
-
-onMounted(async () => {
-  updateModalWidth();
-  await storageStore.loadBoxColors();
-  window.addEventListener('resize', updateModalWidth)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', updateModalWidth)
-})
-
-const buildLabel = (storage: IContainer): string => {
-  if(storage?.parent) {
-    return `${buildLabel(storage.parent as IContainer)} / ${storage.name}`;
-  }
-  else {
-    return storage?.name;
-  }
-}
-
-const updateModalWidth = () => {
-  const width = window.innerWidth;
-  if (width > 1200) {
-    modalWidth.value = '85vw';
-  } else if (width > 768) {
-    modalWidth.value = '90vw';
+  if (value === 'box') {
+    applyDefaultColor();
   } else {
-    modalWidth.value = '95%';
-  }
-}
-
-const closeModal = (value: boolean = false) => {
-  show.value = value;
-}
-
-// Create a new storage
-const createStorage = async (e: MouseEvent) => {
-  e.preventDefault();
-  await formRef.value?.validate((errors) => {
-    if (errors) {
-      message.error('Check the form for required fields.');
-      return;
-    }
-  })
-
-  if(type.value === 'cabinet') {
-    const layout = getLayout();
-    const hasEmptySpot = layout.some(row => row.some(col => !col));
-  
-    if (hasEmptySpot) {
-      message.error('Cabinet has to be completly filled with drawers!');
-      return;
-    }
-
-    await createStorageCabinet();
-  }
-  else if(type.value === 'organizer') {
-    const layout = getLayout();
-    const hasEmptySpot = layout.some(row => row.some(col => !col));
-  
-    if (hasEmptySpot) {
-      message.error('Organizer has to be completly filled!');
-      return;
-    }
-
-    await createStorageOrganizer();
-  }
-  else if(type.value === 'box') {
-    await createStorageBox();
+    if (['Drawer', 'Slot', ''].includes(prefix.value.trim())) prefix.value = capitalize(term.value);
+    resetLayout(cells.value);
   }
 };
 
-const createStorageBox = async () => {
-  const box: ICreateBox = {
-    name: formValue.value.name,
-    description: formValue.value.description,
-    type: type.value,
-    material: material.value,
-    x_units: formValue.value.x_units,
-    y_units: formValue.value.y_units,
-    depth: formValue.value.depth,
-    lid: formValue.value.boxLid,
-    color: formValue.value.color,
-    parent: formValue.value.parent
-  }
+const selectMaterial = (value: Material) => {
+  material.value = value;
+  applyDefaultColor();
+};
 
-  try {
-    await storageStore.createStorageBox(box);
-    
-    if (formValue.value.color) {
-      await storageStore.saveBoxColor(formValue.value.color);
-    }
-    
-    message.success('Box created successfully.');
-    closeModal();
+const applyDefaultColor = () => {
+  if (type.value === 'box' && !colorTouched.value) formValue.value.color = DEFAULT_COLORS[material.value as IBoxMaterial];
+};
 
-  } catch {
-    message.error('There was an error creating the box.');
-  }
-}
+const pickColor = (color: string) => {
+  colorTouched.value = true;
+  formValue.value.color = color;
+};
 
-const createStorageCabinet = async () => {
-  const cabinet: ICreateCabinet = {
-    name: formValue.value.name,
-    description: formValue.value.description,
-    type: type.value,
-    material: material.value,
-    ratio: formValue.value.ratio,
-    x_units: formValue.value.x_units,
-    y_units: formValue.value.y_units,
-    drawers: divisions.value
-  }
-
-  try {
-    await storageStore.createStorageCabinet(cabinet);
-    message.success('Cabinet created successfully.');
-    closeModal();
-  } catch {
-    message.error('There was an error creating the cabinet.');
-  }
-}
-
-const createStorageOrganizer = async () => {
-  const organizer: ICreateOrganizer = {
-    name: formValue.value.name,
-    description: formValue.value.description,
-    type: type.value,
-    material: material.value,
-    ratio: formValue.value.ratio,
-    x_units: formValue.value.x_units,
-    y_units: formValue.value.y_units,
-    slots: divisions.value,
-    parent: formValue.value.parent
-  }
-
-  try {
-    await storageStore.createStorageOrganizer(organizer);
-    message.success('Organizer created successfully.');
-    closeModal();
-  } catch {
-    message.error('There was an error creating the organizer.');
-  }
-}
-
-const addDivision = (orientation: 'row' | 'column') => {
-  let position;
+const remember = () => {
   const { x_units, y_units } = formValue.value;
-  const { name, x_units: x_division_units, y_units: y_division_units } = formValue.value.division;
-
-  if (x_division_units > x_units || y_division_units > y_units) {
-    message.error("Division is too large for the cabinet dimensions!");
-    return;
-  }
-
-  const layout = getLayout();
-
-  position = orientation === "row" ?
-    canFitInRow(x_division_units, y_division_units, layout) :
-    canFitInColumn(x_division_units, y_division_units, layout);
-
-  if (position) {
-    const {x_pos, y_pos} = position;
-    saveDivisionHistory();
-    const label = formValue.value.autoIncrement ? `${name} ${divisions.value.length + 1}` : name;
-    divisions.value.push({
-      name : label,
-      type: type.value === 'cabinet' ? 'drawer' : 'slot',
-      description: '',
-      x_pos,
-      y_pos,
-      x_units: x_division_units,
-      y_units: y_division_units,
-    });
-    drawStorage();
-  } 
-  else {
-    message.warning("No space available to add the drawer!");
-  }
+  history.value.push({ cells: cells.value, x_units, y_units });
 };
 
-const canFitInRow = (width: number, height: number, layout: boolean[][]) => {
-  const { x_units, y_units } = formValue.value;
+const setSize = (field: 'x_units' | 'y_units' | 'depth', value: number | null) => {
+  // Null while the field is being retyped
+  if (!value || value === formValue.value[field]) return;
 
-  for (let yu = 0; yu < y_units; yu++) {
-    for (let xu = 0; xu <= x_units - width; xu++) {
-      let fits = true;
-      if (yu + height > y_units) continue; // Skip if height exceeds cabinet
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          if (layout[yu + y] && layout[yu + y][xu + x]) {
-            fits = false;
-            break;
-          }
-        }
-        if (!fits) break;
-      }
-      if (fits) return { x_pos: xu, y_pos: yu };
-    }
-  }
-  return null;
+  sizeTouched.value = true;
+  if (type.value !== 'box') remember();
+  formValue.value[field] = value;
+  if (type.value !== 'box') cells.value = fitLayout(cells.value, formValue.value.x_units, formValue.value.y_units);
 };
 
-const canFitInColumn = (width: number, height: number, layout: boolean[][]) => {
-  const { x_units, y_units } = formValue.value;
-
-  for (let xu = 0; xu < x_units; xu++) {
-    for (let yu = 0; yu <= y_units - height; yu++) {
-      let fits = true;
-      if (xu + width > x_units) continue; // Skip if width exceeds cabinet
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          if (layout[yu + y] && layout[yu + y][xu + x]) {
-            fits = false;
-            break;
-          }
-        }
-        if (!fits) break;
-      }
-      if (fits) return { x_pos: xu, y_pos: yu };
-    }
-  }
-  return null;
-};
-
-const saveDivisionHistory = () => {
-  divisionHistory.value.push([...divisions.value]);
-};
-
-const resetDivisionsAndRedraw = () => {
-  if(lastType !== type.value) {
-    divisionHistory.value = [];
-    divisions.value = [];
-  }
-  
-  if(type.value === 'box') {
-    formValue.value.color = (material.value as string) === 'cardboard' ? '#755C43' : '#A0D0FF';
-  }
-  
-  drawStorage();
-  lastType = type.value;
+const updateCells = (value: ILayoutCell[]) => {
+  // Typing a name is not a step to undo, only changes to the grid are
+  if (value.length !== cells.value.length) remember();
+  cells.value = value;
 };
 
 const undo = () => {
-  if (divisionHistory.value.length > 0) {
-    // Restore the last state from history
-    const lastState = divisionHistory.value.pop(); // Get and remove the last state
-    if (lastState) {
-      divisions.value = lastState;  
-    }
-  }
-  drawStorage();
+  const last = history.value.pop();
+  if (!last) return;
+  formValue.value.x_units = last.x_units;
+  formValue.value.y_units = last.y_units;
+  cells.value = last.cells;
+  layoutKey.value++;
 };
 
-const validateX = (x_input: number) => {
-  if(type.value === "box") return true;
-  
-  // Check if any existing divisions would be cut off by the new width
-  const wouldCutOff = divisions.value.some(div => 
-    div.x_pos + div.x_units > x_input
-  );
-  
-  return !wouldCutOff;
-}
+const populateFromClone = (source: IStorage) => {
+  type.value = source.type as unknown as ITypeContainer;
+  material.value = source.material;
+  sizeTouched.value = true;
+  colorTouched.value = !!source.color;
 
-const validateY = (y_input: number) => {
-  if(type.value === "box") return true;
-  
-  // Check if any existing divisions would be cut off by the new height
-  const wouldCutOff = divisions.value.some(div => 
-    div.y_pos + div.y_units > y_input
-  );
-  
-  return !wouldCutOff;
-}
+  Object.assign(formValue.value, {
+    name: `${source.name} (Clone)`,
+    description: source.description || '',
+    x_units: source.x_units,
+    y_units: source.y_units,
+    parent: getParentId(source) || null,
+    ratio: source.ratio || 1,
+    depth: source.depth || 2,
+    boxLid: !!source.lid,
+    color: source.color || DEFAULT_COLORS[source.material as IBoxMaterial] || DEFAULT_COLORS.plastic
+  });
 
+  customShape.value = !shapeOptions.some(({ value }) => value === formValue.value.ratio);
+
+  if (type.value === 'box') return;
+
+  // The grid is copied, the names are not: they tend to say what is in each drawer. The
+  // word they are numbered with is kept when they all share one
+  const divisions = (type.value === 'cabinet' ? source.drawers : source.slots) as unknown as ILayoutCell[] || [];
+  const words = new Set(divisions.map(({ name }) => (name || '').match(/^(.*\S)\s+\d+$/)?.[1]));
+  const [word] = words;
+  prefix.value = words.size === 1 && word ? word : capitalize(term.value);
+
+  resetLayout(divisions.map(({ x_pos, y_pos, x_units, y_units }) => ({ name: '', x_pos, y_pos, x_units, y_units })));
+};
+
+const focusName = async () => {
+  await nextTick();
+  nameRef.value?.focus();
+  if (props.cloneFrom) nameRef.value?.select();
+};
+
+const updateWindowWidth = () => {
+  windowWidth.value = window.innerWidth;
+};
+
+// The parent creates this modal each time it opens, so it always starts from here
+if (props.cloneFrom) populateFromClone(props.cloneFrom);
+else resetLayout();
+
+onMounted(() => {
+  window.addEventListener('resize', updateWindowWidth);
+  focusName();
+  storageStore.loadBoxColors();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateWindowWidth);
+});
+
+const closeModal = (value: boolean = false) => {
+  if (saving.value) return;
+  show.value = value;
+};
+
+const save = () => {
+  const { x_units, y_units, ratio, depth, boxLid, color, parent } = formValue.value;
+  const common = {
+    name: formValue.value.name.trim(),
+    description: formValue.value.description,
+    type: type.value,
+    x_units,
+    y_units
+  };
+
+  if (type.value === 'box') {
+    return storageStore.createStorageBox({
+      ...common, material: material.value as IBoxMaterial, depth, lid: boxLid, color, parent: parent || ''
+    });
+  }
+
+  const divisions: ICreateDivision[] = cells.value.map((cell, index) => ({
+    ...cell,
+    name: cellLabel(cell, index, prefix.value),
+    type: type.value === 'cabinet' ? 'drawer' : 'slot',
+    description: ''
+  }));
+
+  if (type.value === 'cabinet') {
+    return storageStore.createStorageCabinet({ ...common, material: material.value as ICabinetMaterial, ratio, drawers: divisions });
+  }
+  return storageStore.createStorageOrganizer({
+    ...common, material: material.value as IOrganizerMaterial, ratio, slots: divisions, parent: parent || ''
+  });
+};
+
+const createStorage = async (another: boolean) => {
+  if (saving.value) return;
+
+  try {
+    await formRef.value?.validate();
+  } catch {
+    // The message is shown under the field
+    nameRef.value?.focus();
+    return;
+  }
+
+  if (type.value !== 'box' && cells.value.length > MAX_DIVISIONS) {
+    message.error(`That is ${cells.value.length} ${term.value}s, and one ${type.value} can have up to ${MAX_DIVISIONS}.`);
+    return;
+  }
+
+  saving.value = another ? 'another' : 'once';
+  const name = formValue.value.name.trim();
+
+  try {
+    const id = await save();
+    storageStore.selectWhenLoaded(id);
+  } catch {
+    message.error(`${name} could not be saved. Nothing was created, so you can try again.`);
+    saving.value = null;
+    return;
+  }
+
+  // The box itself is saved by now; a color that is not remembered is no reason to say otherwise
+  if (type.value === 'box') storageStore.saveBoxColor(formValue.value.color).catch(() => {});
+
+  message.success(`${name} created.`);
+  saving.value = null;
+
+  if (!another) {
+    closeModal();
+    return;
+  }
+
+  // The next one is usually a sibling: same type, size and place, next number
+  formValue.value.name = nextName(name);
+  await nextTick();
+  nameRef.value?.focus();
+  nameRef.value?.select();
+};
 </script>
 
 <style scoped lang="sass">
 .create-storage
   display: flex
-  flex-direction: row
-  width: 100%
-    
-.create-storage-canvas
-  display: flex
-  justify-content: center
-  align-self: center
-  align-items: center
-  margin-left: 16px
-  flex-shrink: 0
+  gap: 32px
+  // As tall as the longest form, so the window stays put when the type changes
+  min-height: 595px
 
+.create-storage-form
+  flex: 1
+  min-width: 0
+
+.create-storage-preview
+  display: flex
+  flex-direction: column
+  align-items: center
+  justify-content: center
+  box-sizing: border-box
+  flex: 0 0 432px
+  min-width: 0
+  padding: 16px
+  border-radius: 8px
+  background: rgba(255, 255, 255, 0.05)
+
+.type-options
+  display: grid
+  grid-template-columns: repeat(3, minmax(0, 1fr))
+  gap: 8px
+  margin-bottom: 20px
+
+.type-option
+  display: flex
+  flex-direction: column
+  align-items: center
+  gap: 2px
+  padding: 12px 4px
+  border: 1px solid rgba(255, 255, 255, 0.2)
+  border-radius: 6px
+  background: transparent
+  color: inherit
+  font: inherit
+  cursor: pointer
+
+  &:hover
+    border-color: #63e2b7
+
+  &:focus-visible
+    outline: 2px solid #63e2b7
+    outline-offset: 2px
+
+  &.is-active
+    border-color: #63e2b7
+    background: rgba(99, 226, 183, 0.12)
+
+.type-option-name
+  font-weight: 500
+
+.type-option-hint
+  font-size: 12px
+  opacity: 0.65
+
+.form-row
+  display: flex
+  flex-wrap: wrap
+  column-gap: 16px
+
+  > *
+    flex: 1 1 110px
+
+  :deep(.n-input-number)
+    width: 100%
+
+  > .material-item
+    flex: 2 1 220px
+
+.shape-fields
+  display: flex
+  flex-direction: column
+  gap: 8px
+  width: 100%
+
+.color-options
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 8px
+
+.color-option
+  width: 28px
+  height: 28px
+  padding: 0
+  border: 2px solid rgba(255, 255, 255, 0.2)
+  border-radius: 50%
+  cursor: pointer
+
+  &.is-active
+    border-color: #fff
+    box-shadow: 0 0 0 2px #63e2b7
+
+  &:focus-visible
+    outline: 2px solid #63e2b7
+    outline-offset: 3px
+
+.color-picker
+  width: 110px
+
+.layout-summary
+  display: flex
+  justify-content: space-between
+  width: 100%
+  max-width: 320px
+  margin-top: 8px
+
+.create-storage-actions
+  display: flex
+  flex-wrap: wrap
+  justify-content: flex-end
+  gap: 12px
+
+@media (max-width: 900px)
+  .create-storage
+    flex-direction: column
+    gap: 16px
+    min-height: 0
+
+  .create-storage-form
+    width: 100%
+
+  .create-storage-preview
+    flex: none
+    width: 100%
 </style>

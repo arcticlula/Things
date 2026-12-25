@@ -3,6 +3,8 @@ import { IThing } from '../models/thing.model';
 import { getStorageId, getStoragePathNames } from './storage.utils';
 import { normalizeText, scoreName, tokenizeSearch } from './string.utils';
 
+export const LOCATION_SEPARATOR = ' → ';
+
 const GROUP_PREFIX = 'group:';
 
 export const compareThings = (a: IThing, b: IThing) =>
@@ -17,7 +19,7 @@ export const getThingLocations = (thing: Pick<IThing, 'storages'>, storagesById:
     ((thing.storages || []) as unknown[])
         .map(ref => storagesById.get(getStorageId(ref) || ''))
         .filter((storage): storage is IStorage => !!storage)
-        .map(storage => getStoragePathNames(storage, storagesById).join(' → '));
+        .map(storage => getStoragePathNames(storage, storagesById).join(LOCATION_SEPARATOR));
 
 export interface IIndexedThing {
     thing: IThing;

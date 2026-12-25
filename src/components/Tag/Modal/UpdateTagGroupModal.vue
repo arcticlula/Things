@@ -1,5 +1,5 @@
 <template>
-  <n-modal v-model:show="showModal" preset="card" title="Update Tag Group" style="width: 500px">
+  <n-modal v-model:show="showModal" preset="card" title="Update Tag Group" style="width: 500px; max-width: 92vw">
     <n-form>
       <n-form-item label="Group Name">
         <n-input v-model:value="groupName" placeholder="Enter group name..." @keydown.enter.prevent="save" />

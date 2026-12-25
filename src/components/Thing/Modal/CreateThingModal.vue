@@ -7,7 +7,7 @@
             <n-input ref="inputNameRef" v-model:value="formValue.name" type="text" placeholder="Enter name..." @keydown.enter="handleNameEnter" />
           </n-form-item-gi>
           <n-form-item-gi span="5" offset="1" label="Qty" path="stock">
-            <n-input-number v-model:value="formValue.stock" type="number" min="0" placeholder="0" />
+            <n-input-number v-model:value="formValue.stock" type="number" min="0" :show-button="!isPhone" placeholder="0" />
           </n-form-item-gi>
           <n-form-item-gi span="24 m:24" label="Description" path="description">
             <n-input v-model:value="formValue.description" type="textarea" placeholder="Enter description..." />
@@ -27,14 +27,10 @@
           <n-form-item-gi span="19 m:21" label="Locations">
             <div class="create-thing-locations">
               <!-- Cascader + Add button -->
-              <n-cascader 
+              <StorageCascader 
                 v-model:value="newLocation" 
-                placeholder="Select storage location" 
-                check-strategy="all" 
-                label-field="name" 
-                value-field="id" 
-                :options="storageOptions" 
-                clearable
+                placeholder="Search or select a location" 
+                :options="storageOptions"
               />
               <!-- Location chips -->
               <div class="create-thing-locations-chips" v-if="formValue.storages && formValue.storages.length > 0">
@@ -71,7 +67,7 @@
             @navigate="handleNavigate"
          >
             <div class="create-thing-canvas" :style="{ width: maxCanvasWidth + 'px', height: maxCanvasHeight + 'px' }">
-              <div class="create-thing-canvas-empty" :style="{ width: '400px', height: '400px' }" v-if="!newLocation">   
+              <div class="create-thing-canvas-empty" v-if="!newLocation">   
                 <n-empty description="No storage selected" />
               </div> 
               <CanvasBox v-else-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" canSelect @selected="handleSelected" @dblselected="handleDblSelected" />
@@ -110,14 +106,16 @@ import { useStorageStore } from '../../../stores/storage';
 import { useTagStore } from '../../../stores/tag';
 import { useThingStore } from '../../../stores/thing';
 
-import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
+import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getStoragePathNames, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
 import { Add } from '@vicons/ionicons5';
 
+import StorageCascader from '../../Storage/StorageCascader.vue';
 import CanvasBox from '../../Canvas/CanvasBox.vue';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
 import CanvasNavigation from '../../Canvas/CanvasNavigation.vue';
 
+import { useViewport } from '../../../composables/useViewport';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 import RenameStorageModal from '../../Storage/Modal/RenameStorageModal.vue';
 
@@ -125,6 +123,8 @@ const props = defineProps<{
   showModal: boolean;
   cloneFrom?: IThing | null;
   initialName?: string;
+  // Opened from a storage: everything saved goes there unless it is taken off the form
+  initialStorageId?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -135,7 +135,7 @@ const thingStore = useThingStore();
 const storageStore = useStorageStore();
 const tagStore = useTagStore();
 
-const { storagesAll, storageTree: storageOptions } = storeToRefs(storageStore);
+const { storagesAll, storagesById, storageTree: storageOptions } = storeToRefs(storageStore);
 const { tags } = storeToRefs(tagStore);
 
 const message = useMessage();
@@ -149,10 +149,11 @@ const inputNameRef = ref<InputInst | null>(null)
 // come with it, so the field itself appearing is the cue to focus it
 watch(inputNameRef, (input) => input?.focus(), { flush: 'post' });
 
-const maxCanvasWidth = 400;
-const maxCanvasHeight = 400;
+const { isPhone, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(400);
+const maxCanvasHeight = computed(() => isPhone.value ? 260 : 400);
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth.value, maxCanvasHeight.value));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);;
@@ -261,14 +262,8 @@ const removeLocation = (index: number) => {
 };
 
 const getStoragePath = (storageId: string): string => {
-  const storage = (storagesAll.value as IStorage[]).find(s => s.id === storageId);
-  if (!storage) return 'Unknown';
-  
-  const parts: string[] = [storage.name];
-  if (storage.parent?.name) {
-    parts.unshift(storage.parent.name);
-  }
-  return parts.join(' → ');
+  const storage = storagesById.value.get(storageId);
+  return storage ? getStoragePathNames(storage, storagesById.value).join(' → ') : 'Unknown';
 };
 
 const previewStorage = computed(() => {
@@ -506,7 +501,7 @@ const clearModal = () => {
     stock: 1,
     description: '',
     tags: [],
-    storages: []
+    storages: props.initialStorageId ? [props.initialStorageId] : []
   };
   dbTags.value = [];
   createdTags.value = [];
@@ -524,8 +519,8 @@ const populateFromClone = () => {
   formValue.value.description = thing.description || '';
   
   if(thing.storages && thing.storages.length > 0) {
-    formValue.value.storages = thing.storages.map(s => s.id);
-    newLocation.value = thing.storages[0].id;
+    formValue.value.storages = thing.storages.map(getStorageId).filter((id): id is string => !!id);
+    newLocation.value = formValue.value.storages[0] || null;
   }
   // Clone tags
   if (thing.tags) {
@@ -547,6 +542,7 @@ watch(show, (newVal) => {
     } else {
        clearModal();
        formValue.value.name = props.initialName || '';
+       newLocation.value = props.initialStorageId || null;
     }
   }
 }, { immediate: true });
@@ -618,8 +614,19 @@ watch(tags, (newTags) => {
   align-self: center
 
 .create-thing-canvas-empty
+  width: 100%
+  height: 100%
   display: flex
   justify-content: center
   align-items: center
   background-color: rgba(255, 255, 255, 0.05)
+
+@media (max-width: 767px)
+  .create-thing
+    grid-template-columns: minmax(0, 1fr)
+    gap: 8px
+    margin-bottom: 16px
+
+  .create-thing-canvas-wrapper
+    justify-content: center
 </style>

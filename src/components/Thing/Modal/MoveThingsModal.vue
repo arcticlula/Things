@@ -19,7 +19,7 @@
         <div class="label"><n-text type="warning">Move into</n-text></div>
         <StoragePicker
           v-model="targetId"
-          placeholder="Select a drawer, slot or box"
+          placeholder="Search for a drawer, slot or box"
           empty-text="Select a storage to preview"
           :max-width="maxCanvasWidth"
           :max-height="maxCanvasHeight"

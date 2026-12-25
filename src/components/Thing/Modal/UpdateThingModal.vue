@@ -7,7 +7,7 @@
             <n-input v-model:value="formValue.name" type="text" placeholder="Enter name..." />
           </n-form-item-gi>
           <n-form-item-gi span="5" offset="1" label="Qty" path="stock">
-            <n-input-number v-model:value="formValue.stock" type="number" min="0" placeholder="0" />
+            <n-input-number v-model:value="formValue.stock" type="number" min="0" :show-button="!isPhone" placeholder="0" />
           </n-form-item-gi>
           <n-form-item-gi span="24 m:24" label="Description" path="description">
             <n-input v-model:value="formValue.description" type="textarea" placeholder="Enter description..." />
@@ -27,14 +27,10 @@
           <n-form-item-gi span="19 m:21" label="Locations" path="locations">
             <div class="update-thing-locations">
               <!-- Cascader + Add button -->
-              <n-cascader 
+              <StorageCascader 
                 v-model:value="newLocation" 
-                placeholder="Select storage location" 
-                check-strategy="all" 
-                label-field="name" 
-                value-field="id" 
-                :options="storageOptions" 
-                clearable
+                placeholder="Search or select a location" 
+                :options="storageOptions"
               />
               <!-- Location chips -->
               <div class="update-thing-locations-chips" v-if="formValue.storages && formValue.storages.length > 0">
@@ -71,7 +67,7 @@
             @navigate="handleNavigate"
          >
             <div class="update-thing-canvas" :style="{ width: maxCanvasWidth + 'px', height: maxCanvasHeight + 'px' }">
-              <div class="update-thing-canvas-empty" :style="{ width: '400px', height: '400px' }" v-if="!newLocation">   
+              <div class="update-thing-canvas-empty" v-if="!newLocation">   
                 <n-empty description="No storage selected" />
               </div> 
               <CanvasBox v-else-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" canSelect @selected="handleSelected" @dblselected="handleDblSelected" />
@@ -109,9 +105,11 @@ import { useStorageStore } from '../../../stores/storage';
 import { useThingStore } from '../../../stores/thing';
 import { useTagStore } from '../../../stores/tag';
 
+import StorageCascader from '../../Storage/StorageCascader.vue';
 import RenameStorageModal from '../../Storage/Modal/RenameStorageModal.vue';
 
-import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
+import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getStoragePathNames, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
+import { useViewport } from '../../../composables/useViewport';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 
 import CanvasNavigation from '../../Canvas/CanvasNavigation.vue';
@@ -132,7 +130,7 @@ const thingStore = useThingStore();
 const storageStore = useStorageStore();
 const tagStore = useTagStore();
 
-const { storagesAll, storageTree: storageOptions } = storeToRefs(storageStore);
+const { storagesAll, storagesById, storageTree: storageOptions } = storeToRefs(storageStore);
 const { tags } = storeToRefs(tagStore);
 
 const message = useMessage();
@@ -140,10 +138,11 @@ const dialog = useDialog();
 
 const modalWidth = ref('90%');
 
-const maxCanvasWidth = 400;
-const maxCanvasHeight = 370;
+const { isPhone, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(400);
+const maxCanvasHeight = computed(() => isPhone.value ? 260 : 370);
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value as IStorage, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value as IStorage, storagesAll.value as IStorage[]), maxCanvasWidth.value, maxCanvasHeight.value));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
@@ -171,7 +170,7 @@ watch(() => props.showModal, (isOpen) => {
     // If thing has storages already, default to the last one
     if (thingStore.thing?.storages && thingStore.thing.storages.length > 0) {
       const lastStorage = thingStore.thing.storages[thingStore.thing.storages.length - 1];
-      newLocation.value = typeof lastStorage === 'string' ? lastStorage : lastStorage.id;
+      newLocation.value = getStorageId(lastStorage) || null;
     }
   }
 }, { immediate: true });
@@ -268,14 +267,8 @@ const removeLocation = (index: number) => {
 };
 
 const getStoragePath = (storageId: string): string => {
-  const storage = (storagesAll.value as IStorage[]).find(s => s.id === storageId);
-  if (!storage) return 'Unknown';
-  
-  const parts: string[] = [storage.name];
-  if (storage.parent?.name) {
-    parts.unshift(storage.parent.name);
-  }
-  return parts.join(' → ');
+  const storage = storagesById.value.get(storageId);
+  return storage ? getStoragePathNames(storage, storagesById.value).join(' → ') : 'Unknown';
 };
 
 const previewStorage = computed(() => {
@@ -467,7 +460,7 @@ watch(() => thingStore.thing, (newThing) => {
   if (newThing) {
     formValue.value = {
       name: newThing.name || '',
-      stock: newThing.stock || 1,
+      stock: newThing.stock ?? 1,
       description: newThing.description || '',
       tags: newThing.tags?.map((t: { id: string }) => t.id) || [],
       // Ids, never the raw `users/<uid>/storages/<id>` path a not-yet-resolved reference
@@ -518,8 +511,19 @@ watch(() => thingStore.thing, (newThing) => {
   align-self: center
 
 .update-thing-canvas-empty
+  width: 100%
+  height: 100%
   display: flex
   justify-content: center
   align-items: center
   background-color: rgba(255, 255, 255, 0.05)
+
+@media (max-width: 767px)
+  .update-thing
+    grid-template-columns: minmax(0, 1fr)
+    gap: 8px
+    margin-bottom: 16px
+
+  .update-thing-canvas-wrapper
+    justify-content: center
 </style>

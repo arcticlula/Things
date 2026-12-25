@@ -43,7 +43,7 @@ export const useThingStore = defineStore('thingStore', () => {
   // the references would subscribe to every storage once per thing.
   const REF_DEPTH = { maxRefDepth: 0 };
 
-  const thing = useDocument(thingDoc);
+  const thing = useDocument(thingDoc, REF_DEPTH);
   const firstThings = useCollection<IThing>(firstThingsQuery, REF_DEPTH);
   const unassignedThings = useCollection<IThing>(unassignedQuery, REF_DEPTH);
   const { data: allThings, pending: allThingsPending } = useCollection<IThing>(allThingsQuery, REF_DEPTH);

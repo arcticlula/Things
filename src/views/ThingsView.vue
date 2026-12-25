@@ -1,14 +1,14 @@
 <template>
-  <n-grid cols="24" :x-gap="24" class="search-things-grid" :class="{ 'is-wide': isWide }" item-responsive responsive="screen">
-    <n-gi span="10">
+  <div class="search-things-grid" :class="{ 'is-wide': isWide }">
+    <div>
       <n-layout embedded class="search-things-layout">
-        <ThingList @create="openCreateThingModal"></ThingList>
+        <ThingList @create="openCreateThingModal" @pick="showDetails"></ThingList>
       </n-layout>
-    </n-gi>
-    <n-gi span="14">
+    </div>
+    <div>
       <n-layout embedded class="search-things-layout">
-        <n-card class="search-things-card" content-class="search-things-card-content">
-          <div class="search-things-card-header">
+        <n-card ref="detailsRef" class="search-things-card" content-class="search-things-card-content">
+          <div ref="headerRef" class="search-things-card-header">
             <StorageBreadcrumb :id="previewStorage?.id" readonly></StorageBreadcrumb>
             <div>
               <n-button v-if="thing" quaternary size="small" @click="openCloneThingModal(thing as IThing)" style="margin-right: 8px;">
@@ -29,19 +29,19 @@
             <div class="search-things-details-description">
               <ThingDescription :is-wide="isWide" v-model="selectedStorageIndex"></ThingDescription>
             </div>
-            <div class="search-things-details-canvas" :style="{ width: canvasWidth + 'px', height: canvasHeight + 'px' }">
+            <div class="search-things-details-canvas" :style="{ width: canvasWidth + 'px', height: (previewStorage ? canvasHeight : EMPTY_HEIGHT) + 'px' }">
               <CanvasBox v-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" />
               <CanvasCabinet v-else-if="previewStorage?.type === 'cabinet' || previewStorage?.type === 'drawer'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedCabinet" :selectedId="selectedDrawerId" /> 
               <CanvasOrganizer v-else-if="previewStorage?.type === 'organizer' || previewStorage?.type === 'slot'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedOrganizer" :selectedId="selectedSlotId" />
-              <div class="search-things-details-canvas-empty" :style="{ width: '300px', height: '300px', color: 'rgba(255, 255, 255, 0.3)' }" v-else>   
+              <div class="search-things-details-canvas-empty" :style="{ width: '100%', height: '100%', color: 'rgba(255, 255, 255, 0.3)' }" v-else>   
                 <n-empty description="No storage assigned" />
               </div>
             </div>
           </div>
         </n-card>
       </n-layout>
-    </n-gi>
-  </n-grid>
+    </div>
+  </div>
   <UpdateThingModal v-if="showUpdateThingModal" v-model:showModal="showUpdateThingModal"></UpdateThingModal>
   <CreateThingModal v-if="showCreateThingModal" v-model:showModal="showCreateThingModal" :cloneFrom="thingToClone" :initialName="newThingName"></CreateThingModal>
   <DeleteThingModal v-model:show="showDeleteThingModal" :thing="(thing as IThing)"></DeleteThingModal>
@@ -67,7 +67,8 @@ import { IStorage } from '../models/storage.model';
 import { IThing } from '../models/thing.model';
 import { useStorageStore } from '../stores/storage';
 import { useThingStore } from '../stores/thing';
-import { calculateCanvasDimensions } from '../utils/canvas.utils';
+import { useDrawingSize } from '../composables/useDrawingSize';
+import { useViewport } from '../composables/useViewport';
 import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, hydrateCabinet, hydrateOrganizer } from '../utils/storage.utils';
 
 const thingStore = useThingStore();
@@ -83,13 +84,16 @@ const showDeleteThingModal = ref(false);
 const thingToClone = ref<IThing | null>(null);
 const newThingName = ref('');
 
-const maxCanvasWidth = 400;
-const maxCanvasHeight = 400;
+const { isStacked } = useViewport();
+const EMPTY_HEIGHT = 160;
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
-
-const canvasWidth = computed(() => canvasDimensions.value.width);
-const canvasHeight = computed(() => canvasDimensions.value.height);
+const headerRef = ref<HTMLElement | null>(null);
+const { canvasWidth, canvasHeight } = useDrawingSize(
+  computed(() => drawnContainer(previewStorage.value, storagesAll.value as IStorage[])),
+  headerRef,
+  // The details' 220px, with the gap and the margins between the two
+  { max: { width: 400, height: 400 }, detailsWidth: 288 }
+);
 
 const selectedStorageIndex = ref(0);
 
@@ -117,7 +121,15 @@ const hydratedOrganizer = computed(() => hydrateOrganizer(previewStorage.value, 
 const selectedDrawerId = computed(() => getSelectedDrawerId(previewStorage.value));
 const selectedSlotId = computed(() => getSelectedSlotId(previewStorage.value));
 
-const isWide = computed(() => canvasWidth.value > canvasHeight.value);
+// With nothing to draw there is only a placeholder, laid out like the usual wide drawing
+const isWide = computed(() => !previewStorage.value || canvasWidth.value > canvasHeight.value);
+
+const detailsRef = ref<{ $el: HTMLElement } | null>(null);
+
+// Stacked, the details sit below the list: a tap would otherwise change them out of sight
+const showDetails = () => {
+  if (isStacked.value) detailsRef.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 
 const openThingUpdateModal = async () => {
   showUpdateThingModal.value = true;
@@ -137,7 +149,11 @@ const openCloneThingModal = (thing: IThing) => {
 </script>
 
 <style scoped lang="sass">
+  // The details only need room for a drawing; the list gets the rest
   .search-things-grid
+    display: grid
+    grid-template-columns: minmax(0, 1fr) clamp(500px, 46%, 760px)
+    column-gap: 24px
     height: 65vh
   
   .search-things-layout
@@ -149,6 +165,8 @@ const openCloneThingModal = (thing: IThing) => {
 
   .search-things-card-header
     display: flex
+    flex-wrap: wrap
+    gap: 8px
     justify-content: space-between
     width: 100%
 
@@ -194,5 +212,38 @@ const openCloneThingModal = (thing: IThing) => {
       align-self: center
       order: -1
       margin: 0
-    
+
+  // Side by side when both fit; otherwise the drawing moves on top, which is what the
+  // reversed wrap (and with it flex-end for "top") is for
+  @media (min-width: 1024px)
+    .search-things-grid:not(.is-wide) .search-things-details
+      display: flex
+      flex-wrap: wrap-reverse
+      align-items: flex-end
+
+    // Both share what is left over, so the drawing sits in the middle of its side
+    .search-things-grid:not(.is-wide) .search-things-details-description
+      flex: 1 1 220px
+
+    .search-things-grid:not(.is-wide) .search-things-details-canvas
+      flex: 1 0 auto
+
+  @media (max-width: 1023px)
+    .search-things-grid
+      grid-template-columns: minmax(0, 1fr)
+      height: auto
+
+    .search-things-layout
+      padding: 0 0 16px
+
+    .search-things-details
+      grid-template-columns: minmax(0, 1fr)
+
+    // Leaves room for the bar in front of the heading, which is drawn outside it
+    .search-things-details-description
+      margin: 0 0 0 16px
+
+    .search-things-details-canvas
+      order: -1
+      margin: 16px 0 0
 </style>
