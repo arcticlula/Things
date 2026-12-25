@@ -79,29 +79,11 @@ function hslToHex(h: number, s: number, l: number): string {
 }
 
 /**
- * Generates appropriate color shades for a 3D box from a base color
- * @param baseColor - Hex color string (e.g., "#FF0000")
- * @returns Object with front, top, and side colors
+ * Changes only how light a hex color is, from 0 for black to 100 for white
  */
-export function generateBoxShades(baseColor: string): {
-    front: string;
-    top: string;
-    side: string;
-} {
-    const hsl = hexToHSL(baseColor);
-
-    // Front face uses the base color
-    const front = baseColor;
-
-    // Top face is darker (reduce lightness by 15%)
-    const topLightness = Math.max(0, hsl.l - 15);
-    const top = hslToHex(hsl.h, hsl.s, topLightness);
-
-    // Side face is medium dark (reduce lightness by 10%)
-    const sideLightness = Math.max(0, hsl.l - 10);
-    const side = hslToHex(hsl.h, hsl.s, sideLightness);
-
-    return { front, top, side };
+export function changeLightness(color: string, change: (lightness: number) => number): string {
+    const { h, s, l } = hexToHSL(color);
+    return hslToHex(h, s, Math.min(100, Math.max(0, change(l))));
 }
 
 export function invertColor(hex: string): string {
