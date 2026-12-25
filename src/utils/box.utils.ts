@@ -131,7 +131,11 @@ export function drawBox(ctx: CanvasRenderingContext2D, box: IDrawBox, canvasWidt
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = outlineOf(color);
 
-    if (!lid) drawInside(ctx, shape, color);
+    if (!lid) {
+        // Without a lid a plastic box is open, but a cardboard one is folded shut
+        if (isCardboard) drawFace(ctx, topOf(shape), lighten(color, 7));
+        else drawInside(ctx, shape, color);
+    }
     drawFace(ctx, sideOf(shape), darken(color, 0.15));
     drawFace(ctx, frontOf(shape), color);
     if (!isCardboard) drawFarEdges(ctx, shape);
