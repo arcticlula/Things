@@ -1,11 +1,11 @@
 <template>
   <n-grid cols="24" x-gap="0 m:24" class="search-things-grid" :class="{ 'is-wide': isWide }" item-responsive responsive="screen">
-    <n-gi span="24 m:10">
+    <n-gi span="24 m:11">
       <n-layout embedded class="search-things-layout">
         <ThingList @create="openCreateThingModal" @pick="showDetails"></ThingList>
       </n-layout>
     </n-gi>
-    <n-gi span="24 m:14">
+    <n-gi span="24 m:13">
       <n-layout embedded class="search-things-layout">
         <n-card ref="detailsRef" class="search-things-card" content-class="search-things-card-content">
           <div class="search-things-card-header">
@@ -158,6 +158,8 @@ const openCloneThingModal = (thing: IThing) => {
 
   .search-things-card-header
     display: flex
+    flex-wrap: wrap
+    gap: 8px
     justify-content: space-between
     width: 100%
 
@@ -204,16 +206,24 @@ const openCloneThingModal = (thing: IThing) => {
       order: -1
       margin: 0
 
+  // Side by side when both fit; otherwise the drawing moves on top, which is what the
+  // reversed wrap (and with it flex-end for "top") is for
+  @media (min-width: 1024px)
+    .search-things-grid:not(.is-wide) .search-things-details
+      display: flex
+      flex-wrap: wrap-reverse
+      align-items: flex-end
+      justify-content: center
+
+    .search-things-grid:not(.is-wide) .search-things-details-description
+      flex: 1 1 220px
+
   @media (max-width: 1023px)
     .search-things-grid
       height: auto
 
     .search-things-layout
       padding: 0 0 16px
-
-    .search-things-card-header
-      flex-wrap: wrap
-      gap: 8px
 
     .search-things-details
       grid-template-columns: minmax(0, 1fr)

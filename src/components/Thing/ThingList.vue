@@ -1,6 +1,5 @@
 <template>
   <n-data-table
-    :checked-row-keys="checkedRowKeys"
     :single-line="false"
     :row-key="rowKey"
     :columns="columns"
@@ -10,7 +9,6 @@
     virtual-scroll
     :row-class-name="rowClassName"
     :row-props="rowProps"
-    @update:checked-row-keys="handleSelection"
     @scroll="handleScroll"
   >
     <template #empty>
@@ -58,8 +56,6 @@ const route = useRoute();
 
 const { isStacked, isPhone } = useViewport();
 
-const checkedRowKeys = computed(() => [thingId.value]);
-
 const handleScroll = (e: Event) => {
   const target = e.target as HTMLElement;
   const scrollTop = target.scrollTop;
@@ -82,60 +78,39 @@ const renderLocation = (row: IThing) => {
   return [place, ...containers].join(' in ') + (others.length > 0 ? ` (+${others.length} more)` : '');
 };
 
-const selectionColumn: DataTableColumns<IThing>[number] = {
-  type: 'selection',
-  multiple: false
-};
+const renderTags = (row: IThing) => h('div', { class: 'thing-tags' }, row.tags?.map(tag => h(NTag,
+  {
+    style: { cursor: 'pointer' },
+    color: getTagColorHelper(tag),
+    bordered: false,
+    size: 'small',
+    onClick: (e: MouseEvent) => {
+      e.stopPropagation();
+      router.push({ query: { ...route.query, tag: tag.name, exact: 'true' } });
+    }
+  },
+  { default: () => tag.name }
+)));
 
-const tagsColumn: DataTableColumns<IThing>[number] = {
-  title: 'Tags',
-  key: 'tags',
-  width: 130,
-  ellipsis: true,
-  render(row: IThing) {
-    const tags = row.tags?.map((tag) => {
-      return h(NTag,
-        {
-          style: {
-            marginRight: '6px',
-            cursor: 'pointer'
-          },
-          color: getTagColorHelper(tag),
-          bordered: false,
-          size: 'small',
-          onClick: (e: MouseEvent) => {
-            e.stopPropagation();
-            router.push({ query: { ...route.query, tag: tag.name, exact: 'true' } });
-          }
-        },
-        {
-          default: () => tag.name
-        }
-      )
-    })
-    return tags
-  }
-};
-
+// Tags wrap instead of being cut off. On a phone they go under the name, where they get
+// the full width of the row.
 const columns = computed<DataTableColumns<IThing>>(() => [
-  // On a phone the whole row is the target, and the highlight already shows the selection
-  ...(isPhone.value ? [] : [selectionColumn]),
   {
     title: props.hideLocation ? 'Name' : 'Name and location',
     key: 'name',
     render: (row: IThing) => h('div', [
       h('div', row.name),
-      props.hideLocation ? null : h('div', { class: 'location-line' }, renderLocation(row))
+      props.hideLocation ? null : h('div', { class: 'location-line' }, renderLocation(row)),
+      isPhone.value && row.tags?.length ? renderTags(row) : null
     ])
   },
+  ...(isPhone.value ? [] : [{ title: 'Tags', key: 'tags', width: '42%', render: renderTags }]),
   {
     title: 'Qty',
     key: 'stock',
-    width: 64,
+    width: 56,
     align: 'right'
-  },
-  // Tags are in the details below as well
-  ...(isPhone.value ? [] : [tagsColumn])
+  }
 ]);
 
 onMounted(() => {
@@ -158,10 +133,6 @@ const rowProps = (rowData: IThing) => {
 const handleRowClick = (row: IThing) => {
   selectThing(row.id);
   emit('pick', row.id);
-}
-
-const handleSelection = (ids: string[]) => {
-  thingId.value = ids[0];
 }
 
 const selectThing = (id: string) => {
@@ -195,6 +166,14 @@ watch([searchTerm, isSearchPending], () => {
 
   :deep(.selected-row:hover td)
     background-color: #243534 !important
+
+  :deep(.thing-tags)
+    display: flex
+    flex-wrap: wrap
+    gap: 4px
+
+  :deep(.location-line + .thing-tags)
+    margin-top: 6px
 
   :deep(.location-line)
     font-size: 12px
