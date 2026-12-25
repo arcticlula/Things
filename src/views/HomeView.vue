@@ -1,84 +1,80 @@
 <template>
-  <n-space justify="space-between" align="center">
+  <header class="home-header">
     <n-gradient-text :size="24" type="success">
       Things
     </n-gradient-text>
-    <n-space align="center">
-      <n-button size="small" strong secondary type="info" style="margin-right: 12px" @click="router.push('/unassigned')">
-        <template #icon><n-icon :component="ListSharp"></n-icon></template> List Unassigned
+    <div class="home-header-actions">
+      <n-button size="small" strong secondary type="info" @click="router.push('/unassigned')">
+        <template #icon><n-icon :component="ListSharp"></n-icon></template>
+        {{ isPhone ? 'Unassigned' : 'List Unassigned' }}
       </n-button>
-      <n-button size="small" strong secondary type="success" style="margin-right: 24px" @click="router.push('/tags')">
-        <template #icon><n-icon :component="PricetagsOutline"></n-icon></template> Manage Tags
+      <n-button size="small" strong secondary type="success" @click="router.push('/tags')">
+        <template #icon><n-icon :component="PricetagsOutline"></n-icon></template>
+        {{ isPhone ? 'Tags' : 'Manage Tags' }}
       </n-button>
-      <n-text class="user-display">{{ userStore.displayName }}</n-text>
+      <n-text v-if="!isPhone" class="user-display">{{ userStore.displayName }}</n-text>
       <div class="user-avatar" v-if="userStore.user?.photoURL">
         <n-avatar :src="userStore.user.photoURL" round size="small" />
       </div>
-      <n-button secondary circle @click="handleSignOut">
+      <n-button secondary circle size="small" title="Sign out" aria-label="Sign out" @click="handleSignOut">
         <template #icon><n-icon :component="LogOutOutline"></n-icon></template>
       </n-button>
-      <n-button secondary circle type="primary">
-        <template #icon><n-icon :component="SettingsSharp"></n-icon></template>
-      </n-button>
-    </n-space>
-  </n-space>
+    </div>
+  </header>
   <div class="search-things">
-    <n-grid cols="24" item-responsive responsive="screen">
-      <n-gi span="11">
-        <n-input-group>
-          <n-button @click="toggleSearchType" style="width: 120px" icon-placement="right">
-            {{ searchType === 'things' ? 'Things' : 'Storages' }}
-            <template #icon>
-              <n-icon>
-                <CubeOutline v-if="searchType === 'things'" />
-                <ArchiveOutline v-else />
-              </n-icon>
-            </template>
-          </n-button>
-          <n-input ref="searchInputRef" v-model:value="searchValue" type="text" @focus="prepareSearch" :placeholder="searchPlaceholder" @keyup.enter="searchNow" clearable />
-        </n-input-group>
-        <!-- Tag and Group Filter Chips -->
-        <n-space v-if="selectedTagFilter || selectedGroupFilter" style="margin-top: 8px">
-          <n-tag 
-            v-if="selectedGroupFilter"
-            :bordered="false" 
-            :type="filterMode === 'group' ? 'info' : 'default'"
-            :color="filterMode === 'group' ? getTagColorHelper(selectedGroupFilter) : undefined"
-            @click="toggleFilterMode"
-            style="cursor: pointer"
-          >
-            {{ selectedGroupFilter.name }}
-          </n-tag>
-          <n-tag 
-            v-if="selectedTagFilter"
-            :bordered="false" 
-            :type="filterMode === 'tag' ? 'info' : 'default'" 
-            closable 
-            @close="clearTagFilter"
-            @click="toggleFilterMode"
-            style="cursor: pointer"
-          >
-            {{ selectedTagFilter }}
-          </n-tag>
-        </n-space>
-      </n-gi>
-      <n-gi span="2" class="search-button">
-          <n-button type="primary" secondary @click="searchNow">Search</n-button>
-      </n-gi>
-      <n-gi span="10" offset="1" class="action-buttons">
-        <n-button strong secondary type="success" @click="showSwapManagerModal = true" class="action-btn">
-          Swap Manager
-        </n-button>
-        <n-button strong secondary type="info" @click="openCreateStorageModal()" class="action-btn">Create Storage</n-button>
-        <n-button strong secondary type="info" title="Shortcut: n" @click="openCreateThingModal()">Create Thing</n-button>
-      </n-gi>
-      <n-gi span="24" class="search-things-tabs">
-        <div v-if="searchType === 'things'">
-          <ThingsView />
-        </div>
-        <div v-else><StoragesView /></div>
-      </n-gi>
-    </n-grid>
+    <div class="search-bar">
+      <n-radio-group :value="searchType" class="search-type" aria-label="What to search" @update:value="selectSearchType">
+        <n-radio-button value="things">Things</n-radio-button>
+        <n-radio-button value="storages">Storages</n-radio-button>
+      </n-radio-group>
+      <n-input
+        ref="searchInputRef"
+        v-model:value="searchValue"
+        class="search-input"
+        type="text"
+        :placeholder="searchPlaceholder"
+        clearable
+        @focus="prepareSearch"
+        @keyup.enter="searchNow"
+        @keydown.down.prevent="moveSelection(1)"
+        @keydown.up.prevent="moveSelection(-1)"
+      >
+        <template #prefix><n-icon :component="SearchOutline" /></template>
+      </n-input>
+      <div class="action-buttons">
+        <n-button strong type="primary" title="Shortcut: n" @click="openCreateThingModal()">Create Thing</n-button>
+        <n-button strong secondary type="info" @click="openCreateStorageModal()">Create Storage</n-button>
+        <n-button strong secondary @click="showSwapManagerModal = true">Swap</n-button>
+      </div>
+    </div>
+    <!-- Tag and Group Filter Chips -->
+    <n-space v-if="selectedTagFilter || selectedGroupFilter" style="margin-top: 8px">
+      <n-tag 
+        v-if="selectedGroupFilter"
+        :bordered="false" 
+        :type="filterMode === 'group' ? 'info' : 'default'"
+        :color="filterMode === 'group' ? getTagColorHelper(selectedGroupFilter) : undefined"
+        @click="toggleFilterMode"
+        style="cursor: pointer"
+      >
+        {{ selectedGroupFilter.name }}
+      </n-tag>
+      <n-tag 
+        v-if="selectedTagFilter"
+        :bordered="false" 
+        :type="filterMode === 'tag' ? 'info' : 'default'" 
+        closable 
+        @close="clearTagFilter"
+        @click="toggleFilterMode"
+        style="cursor: pointer"
+      >
+        {{ selectedTagFilter }}
+      </n-tag>
+    </n-space>
+    <div class="search-things-tabs">
+      <ThingsView v-if="searchType === 'things'" />
+      <StoragesView v-else />
+    </div>
   </div>
 
   <CreateThingModal v-if="showCreateThingModal" v-model:showModal="showCreateThingModal"></CreateThingModal>
@@ -87,7 +83,7 @@
 </template>
 
 <script lang="ts" setup>
-import { LogOutOutline, SettingsSharp, ListSharp, PricetagsOutline, CubeOutline, ArchiveOutline } from '@vicons/ionicons5';
+import { ListSharp, LogOutOutline, PricetagsOutline, SearchOutline } from '@vicons/ionicons5';
 import { useMessage, type InputInst } from "naive-ui";
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -97,6 +93,7 @@ import SwapManagerModal from "../components/Storage/Modal/SwapManagerModal.vue";
 import StoragesView from "../views/StoragesView.vue";
 import ThingsView from "../views/ThingsView.vue";
 
+import { useViewport } from '../composables/useViewport';
 import { useStorageStore } from '../stores/storage';
 import { useThingStore } from '../stores/thing';
 import { useUserStore } from '../stores/user';
@@ -104,6 +101,7 @@ import { useTagStore } from '../stores/tag';
 import { getTagColorHelper } from '../utils/tag.utils';
 import { debounce } from '../utils/function.utils';
 import { ITagGroup } from '../models/tag.model';
+import { IThing } from '../models/thing.model';
 import tagService from '../services/tag.service';
 
 const thingStore = useThingStore();
@@ -111,7 +109,8 @@ const storageStore = useStorageStore();
 const userStore = useUserStore();
 const tagStore = useTagStore();
 
-const { thingId } = storeToRefs(thingStore);
+const { thingId, things } = storeToRefs(thingStore);
+const { isPhone } = useViewport();
 const { storageId } = storeToRefs(storageStore);
 const { tags } = storeToRefs(tagStore);
 const { userId } = storeToRefs(userStore);
@@ -152,9 +151,20 @@ const handleShortcut = (e: KeyboardEvent) => {
 
 const searchType = ref((route.params.view as string) || 'things');
 
-const toggleSearchType = () => {
-  searchType.value = searchType.value === 'things' ? 'storages' : 'things';
+const selectSearchType = (type: string) => {
+  searchType.value = type;
   searchNow();
+};
+
+// A link can point at one storage; set before the list mounts, or it selects its first row
+if (searchType.value === 'storages' && route.query.sid) storageId.value = route.query.sid as string;
+
+// The arrow keys walk the results without leaving the search field
+const moveSelection = (step: number) => {
+  if (searchType.value !== 'things' || things.value.length === 0) return;
+
+  const index = things.value.findIndex((thing: IThing) => thing.id === thingId.value) + step;
+  thingId.value = things.value[Math.min(Math.max(index, 0), things.value.length - 1)].id;
 };
 const searchValue = ref((route.query.q as string) || '');
 // What search() last ran with, so typing that lands back on it does not re-query
@@ -165,7 +175,10 @@ const filterMode = ref<'tag' | 'group'>('tag');
 
 
 
-const searchPlaceholder = computed(() => searchType.value === 'things' ? 'Search by name, tag, description or location (press /)' : 'Search Storages...');
+const searchPlaceholder = computed(() => {
+  if (searchType.value !== 'things') return isPhone.value ? 'Search storages' : 'Search storages by name or description (press /)';
+  return isPhone.value ? 'Name, tag or location' : 'Search by name, tag, description or location (press /)';
+});
 
 onMounted(async () => {
   // If there's a tag in the URL, fetch its group info
@@ -332,6 +345,17 @@ watch(
 
 
 <style scoped lang="sass">
+.home-header
+  display: flex
+  flex-wrap: wrap
+  justify-content: space-between
+  align-items: center
+  gap: 12px
+
+.home-header-actions
+  display: flex
+  align-items: center
+  gap: 12px
 
 .user-avatar
   display: flex
@@ -340,20 +364,44 @@ watch(
 .search-things
   margin: 24px 0
 
+.search-bar
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 12px
+
+.search-type
+  flex-shrink: 0
+
+.search-input
+  flex: 1 1 280px
+
+.action-buttons
+  display: flex
+  gap: 8px
+
 .search-things-tabs
   margin-top: 16px
 
-.action-buttons
-  justify-self: self-end
+@media (max-width: 767px)
+  .home-header-actions
+    gap: 8px
 
-.search-button
-  justify-self: center
+  .search-things
+    margin: 16px 0
 
-.action-btn
-  margin-right: 4px
+  .search-type
+    display: flex
+    width: 100%
 
-.user-display
-  display: flex
-  align-items: center
-  color: var(--n-text-color-disabled)
+    :deep(.n-radio-button)
+      flex: 1
+      text-align: center
+
+  .action-buttons
+    width: 100%
+
+    > *
+      flex: 1 1 auto
+      padding: 0 10px
 </style>

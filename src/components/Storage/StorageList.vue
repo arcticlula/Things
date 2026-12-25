@@ -14,13 +14,13 @@
   </div>
   <n-data-table
     v-else
-    v-model:checked-row-keys="checkedRowKeys"
+    :checked-row-keys="checkedRowKeys"
     :row-key="rowKey"
     :columns="columns"
     :data="sortedContainers"
     :expanded-row-keys="expandedKeys"
     @update:expanded-row-keys="onExpandedChange"
-    max-height="65vh" 
+    :max-height="isStacked ? '40vh' : '65vh'"
     children-key="drawers"
     :row-class-name="rowClassName"
     :row-props="rowProps"
@@ -32,9 +32,16 @@
 import { ref, watch, computed, nextTick } from 'vue';
 import { storeToRefs } from 'pinia';
 
+import { useViewport } from '../../composables/useViewport';
 import { IStorage } from '../../models/storage.model';
 import { useStorageStore } from '../../stores/storage';
 import { getStoragePath, getStoragePathNames, StorageTreeNode } from '../../utils/storage.utils';
+
+const emit = defineEmits<{
+  (e: 'pick', id: string): void;
+}>();
+
+const { isStacked } = useViewport();
 
 const storageStore = useStorageStore();
 const { storageId, storage, storages, storagesAll, storagesById, storageTree, storagesAllPending, isStorageSearchActive: isSearchActive } = storeToRefs(storageStore);
@@ -84,7 +91,7 @@ const columns = computed(() => [
 ]);
 
 const rowKey = (row: IStorage) => row.id || 'unknown'; 
-const checkedRowKeys = ref([] as string[]);
+const checkedRowKeys = computed(() => storageId.value ? [storageId.value] : []);
 const expandedKeys = ref([] as string[]);
 
 const rowClassName = (row: IStorage) => {
@@ -103,36 +110,35 @@ const onExpandedChange = (keys: string[]) => {
 };
 
 const handleRowClick = (row: IStorage) => {
-  if (row.id) selectStorage(row.id);
+  if (!row.id) return;
+  selectStorage(row.id);
+  emit('pick', row.id);
 }
 
 const handleSelection = (ids: string[]) => {
   if (ids && ids.length > 0) storageId.value = ids[0];
 }
 
-const setRowChecked = (id: string | null) => {
-  checkedRowKeys.value = [id || ''] as string[];
-}
-
 const selectStorage = (id: string) => {
-  setRowChecked(id)
-  handleSelection(checkedRowKeys.value);
+  storageId.value = id;
 }
 
 const scrollToSelected = async () => {
   await nextTick();
-  const el = document.querySelector('.selected-row');
-  if (el) {
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }
-}
+  const row = document.querySelector<HTMLElement>('.selected-row');
+  const list = row?.closest<HTMLElement>('.n-scrollbar-container');
+  if (!row || !list) return;
 
-watch(storageId, () => setRowChecked(storageId.value));
+  // Only the list: scrollIntoView moves the page as well, and with it the details
+  const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  list.scrollTop += offset - (list.clientHeight - row.offsetHeight) / 2;
+}
 
 const ancestorIds = computed(() => getStoragePath(storage.value, storagesById.value).slice(0, -1).map(({ id }) => id));
 
 // Opens the list down to the selected storage, and again if a swap or a move puts it elsewhere
-watch(() => [storageId.value, ...ancestorIds.value].join(), () => {
+// Also once loading ends, since until then there are no rows to scroll to
+watch(() => [storagesAllPending.value, storageId.value, ...ancestorIds.value].join(), () => {
   if (!ancestorIds.value.every(id => expandedKeys.value.includes(id))) expandedKeys.value = ancestorIds.value;
   scrollToSelected();
 }, { immediate: true });

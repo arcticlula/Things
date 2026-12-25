@@ -1,13 +1,13 @@
 <template>
-  <n-grid cols="24" :x-gap="24" class="search-storages-grid" :class="{ 'is-wide': isWide, 'is-box': storage?.type === 'box' }" item-responsive responsive="screen">
-    <n-gi span="8">
+  <n-grid cols="24" x-gap="0 m:24" class="search-storages-grid" :class="{ 'is-wide': isWide, 'is-box': storage?.type === 'box' }" item-responsive responsive="screen">
+    <n-gi span="24 m:8">
       <n-layout embedded class="search-storages-layout">
-        <StorageList></StorageList>
+        <StorageList @pick="showDetails"></StorageList>
       </n-layout>
     </n-gi>
-    <n-gi span="16">
+    <n-gi span="24 m:16">
       <n-layout embedded class="search-storages-layout">
-        <n-card class="search-storages-card" content-class="search-storages-card-content">
+        <n-card ref="detailsRef" class="search-storages-card" content-class="search-storages-card-content">
           <div class="search-storages-card-header">
             <StorageBreadcrumb />
             <div>
@@ -75,6 +75,7 @@ import CreateStorageModal from '../components/Storage/Modal/CreateStorageModal.v
 import DeleteStorageModal from '../components/Storage/Modal/DeleteStorageModal.vue';
 import StorageBreadcrumb from '../components/Storage/StorageBreadcrumb.vue';
 
+import { useViewport } from '../composables/useViewport';
 import { IStorage, IType } from '../models/storage.model';
 import { useStorageStore } from '../stores/storage';
 import { calculateCanvasDimensions } from '../utils/canvas.utils';
@@ -93,7 +94,8 @@ const showDeleteStorageModal = ref(false);
 
 const storageToClone = ref<IStorage | null>(null);
 
-const maxCanvasWidth = 500;
+const { isStacked, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(500);
 const maxCanvasHeight = 450;
 
 const hydratedCabinet = computed(() => {
@@ -109,7 +111,7 @@ const hydratedOrganizer = computed(() => {
 // the canvas would be laid out at the fallback size, painted, and then resized under the
 // finished drawing.
 const canvasDimensions = computed(() => {
-  return calculateCanvasDimensions(hydratedCabinet.value || hydratedOrganizer.value || storage.value, maxCanvasWidth, maxCanvasHeight);
+  return calculateCanvasDimensions(hydratedCabinet.value || hydratedOrganizer.value || storage.value, maxCanvasWidth.value, maxCanvasHeight);
 });
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
@@ -124,6 +126,13 @@ const selectedDrawerId = computed(() => {
 const selectedSlotId = computed(() => {
   return getSelectedSlotId(storage.value);
 });
+
+const detailsRef = ref<{ $el: HTMLElement } | null>(null);
+
+// Stacked, the details sit below the list: a tap would otherwise change them out of sight
+const showDetails = () => {
+  if (isStacked.value) detailsRef.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 
 const openStorageUpdateModal = async (type: IType) => {
   switch(type) {
@@ -216,10 +225,30 @@ onBeforeUnmount(() => {
       margin: 24px 0 0 0
 
     .search-storages-details-description
-      margin: 0 0 0 32px
+      margin: 16px 0 0 32px
 
   .is-wide.is-box
     .search-storages-details-description
       margin: -24px 0 0 32px
-    
+
+  @media (max-width: 1023px)
+    .search-storages-grid
+      height: auto
+
+    .search-storages-layout
+      padding: 0 0 16px
+
+    .search-storages-card-header
+      flex-wrap: wrap
+      gap: 8px
+
+    .search-storages-details
+      flex-direction: column
+
+    .search-storages-details-canvas
+      align-self: center
+      margin: 16px 0 0
+
+    .search-storages-details .search-storages-details-description
+      margin: 16px 0 0
 </style>

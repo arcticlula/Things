@@ -19,7 +19,7 @@
       :allStorages="(storagesAll as IStorage[])"
       @navigate="select"
     >
-      <div class="storage-picker-canvas" :style="{ width: maxWidth + 'px', height: maxHeight + 'px' }">
+      <div class="storage-picker-canvas" :style="{ width: canvasMaxWidth + 'px', height: maxHeight + 'px' }">
         <CanvasBox
           v-if="previewStorage?.type === 'box'"
           :c_width="canvasWidth"
@@ -66,6 +66,7 @@ import CanvasCabinet from '../Canvas/CanvasCabinet.vue';
 import CanvasNavigation from '../Canvas/CanvasNavigation.vue';
 import CanvasOrganizer from '../Canvas/CanvasOrganizer.vue';
 
+import { useViewport } from '../../composables/useViewport';
 import { IStorage } from '../../models/storage.model';
 import { useStorageStore } from '../../stores/storage';
 import { calculateCanvasDimensions } from '../../utils/canvas.utils';
@@ -107,7 +108,10 @@ const hydratedOrganizer = computed(() => hydrateOrganizer(previewStorage.value, 
 const selectedDrawerId = computed(() => getSelectedDrawerId(previewStorage.value));
 const selectedSlotId = computed(() => getSelectedSlotId(previewStorage.value));
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), props.maxWidth, props.maxHeight));
+const { fitWidth } = useViewport();
+const canvasMaxWidth = fitWidth(props.maxWidth);
+
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), canvasMaxWidth.value, props.maxHeight));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);

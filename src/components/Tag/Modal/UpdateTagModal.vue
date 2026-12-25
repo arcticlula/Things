@@ -1,5 +1,5 @@
 <template>
-  <n-modal v-model:show="showModal" preset="card" title="Update Tag" style="width: 500px">
+  <n-modal v-model:show="showModal" preset="card" title="Update Tag" style="width: 500px; max-width: 92vw">
     <n-form>
       <n-form-item label="Tag Name">
         <n-input v-model:value="tagName" placeholder="Enter tag name..." @keydown.enter.prevent="save" />

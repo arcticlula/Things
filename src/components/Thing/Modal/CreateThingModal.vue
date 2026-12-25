@@ -7,7 +7,7 @@
             <n-input ref="inputNameRef" v-model:value="formValue.name" type="text" placeholder="Enter name..." @keydown.enter="handleNameEnter" />
           </n-form-item-gi>
           <n-form-item-gi span="5" offset="1" label="Qty" path="stock">
-            <n-input-number v-model:value="formValue.stock" type="number" min="0" placeholder="0" />
+            <n-input-number v-model:value="formValue.stock" type="number" min="0" :show-button="!isPhone" placeholder="0" />
           </n-form-item-gi>
           <n-form-item-gi span="24 m:24" label="Description" path="description">
             <n-input v-model:value="formValue.description" type="textarea" placeholder="Enter description..." />
@@ -71,7 +71,7 @@
             @navigate="handleNavigate"
          >
             <div class="create-thing-canvas" :style="{ width: maxCanvasWidth + 'px', height: maxCanvasHeight + 'px' }">
-              <div class="create-thing-canvas-empty" :style="{ width: '400px', height: '400px' }" v-if="!newLocation">   
+              <div class="create-thing-canvas-empty" v-if="!newLocation">   
                 <n-empty description="No storage selected" />
               </div> 
               <CanvasBox v-else-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" canSelect @selected="handleSelected" @dblselected="handleDblSelected" />
@@ -118,6 +118,7 @@ import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
 import CanvasNavigation from '../../Canvas/CanvasNavigation.vue';
 
+import { useViewport } from '../../../composables/useViewport';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 import RenameStorageModal from '../../Storage/Modal/RenameStorageModal.vue';
 
@@ -125,6 +126,8 @@ const props = defineProps<{
   showModal: boolean;
   cloneFrom?: IThing | null;
   initialName?: string;
+  // Opened from a storage: everything saved goes there unless it is taken off the form
+  initialStorageId?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -149,10 +152,11 @@ const inputNameRef = ref<InputInst | null>(null)
 // come with it, so the field itself appearing is the cue to focus it
 watch(inputNameRef, (input) => input?.focus(), { flush: 'post' });
 
-const maxCanvasWidth = 400;
-const maxCanvasHeight = 400;
+const { isPhone, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(400);
+const maxCanvasHeight = computed(() => isPhone.value ? 260 : 400);
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth.value, maxCanvasHeight.value));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);;
@@ -500,7 +504,7 @@ const clearModal = () => {
     stock: 1,
     description: '',
     tags: [],
-    storages: []
+    storages: props.initialStorageId ? [props.initialStorageId] : []
   };
   dbTags.value = [];
   createdTags.value = [];
@@ -541,6 +545,7 @@ watch(show, (newVal) => {
     } else {
        clearModal();
        formValue.value.name = props.initialName || '';
+       newLocation.value = props.initialStorageId || null;
     }
   }
 }, { immediate: true });
@@ -612,8 +617,19 @@ watch(tags, (newTags) => {
   align-self: center
 
 .create-thing-canvas-empty
+  width: 100%
+  height: 100%
   display: flex
   justify-content: center
   align-items: center
   background-color: rgba(255, 255, 255, 0.05)
+
+@media (max-width: 767px)
+  .create-thing
+    grid-template-columns: minmax(0, 1fr)
+    gap: 8px
+    margin-bottom: 16px
+
+  .create-thing-canvas-wrapper
+    justify-content: center
 </style>

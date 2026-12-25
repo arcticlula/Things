@@ -27,7 +27,7 @@
             <CanvasBox v-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" />
             <CanvasCabinet v-else-if="previewStorage?.type === 'cabinet' || previewStorage?.type === 'drawer'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedCabinet" :selectedId="selectedDrawerId" />
             <CanvasOrganizer v-else-if="previewStorage?.type === 'organizer' || previewStorage?.type === 'slot'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedOrganizer" :selectedId="selectedSlotId" />
-            <div class="thing-detail-details-canvas-empty" :style="{ width: '300px', height: '300px', color: 'rgba(255, 255, 255, 0.3)' }" v-else>
+            <div class="thing-detail-details-canvas-empty" :style="{ width: '100%', height: '100%', color: 'rgba(255, 255, 255, 0.3)' }" v-else>
               <n-empty description="No storage assigned" />
             </div>
           </div>
@@ -59,6 +59,7 @@ import { IStorage } from '../models/storage.model';
 import { IThing } from '../models/thing.model';
 import { useStorageStore } from '../stores/storage';
 import { useThingStore } from '../stores/thing';
+import { useViewport } from '../composables/useViewport';
 import { calculateCanvasDimensions } from '../utils/canvas.utils';
 import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, hydrateCabinet, hydrateOrganizer } from '../utils/storage.utils';
 
@@ -86,7 +87,8 @@ watch(thing, () => {
   selectedStorageIndex.value = 0;
 });
 
-const maxCanvasWidth = 400;
+const { fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(400);
 const maxCanvasHeight = 400;
 
 const previewStorage = computed(() => {
@@ -97,7 +99,7 @@ const previewStorage = computed(() => {
   return (storagesAll.value as IStorage[]).find(s => s.id === stgId) || null;
 });
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth.value, maxCanvasHeight));
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
 
@@ -162,4 +164,22 @@ const goBack = () => {
   justify-content: center
   align-items: center
   background-color: rgba(255, 255, 255, 0.05)
+
+@media (max-width: 1023px)
+  .thing-detail-layout
+    padding: 0
+
+  .thing-detail-card-header
+    flex-wrap: wrap
+    gap: 8px
+
+  .thing-detail-details
+    grid-template-columns: minmax(0, 1fr)
+
+  .thing-detail-details-description
+    margin: 0
+
+  .thing-detail-details-canvas
+    order: -1
+    margin: 16px 0 0
 </style>

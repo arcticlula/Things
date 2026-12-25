@@ -8,9 +8,9 @@
         </n-space>
       </n-space>
     
-      <n-grid cols="24" :x-gap="24" item-responsive responsive="screen" class="content-grid">
+      <n-grid cols="24" x-gap="0 m:24" :y-gap="16" item-responsive responsive="screen" class="content-grid">
         <!-- List Column -->
-        <n-gi span="12">
+        <n-gi span="24 m:12">
           <n-card title="Things" size="small" style="height: 100%">
             <template #header-extra>
               <n-button v-if="selectedThing" quaternary size="small" type="error" @click="showDeleteThingModal = true">
@@ -23,7 +23,7 @@
         </n-gi>
 
         <!-- Assign Column -->
-        <n-gi span="12">
+        <n-gi span="24 m:12">
           <n-card title="Assign Storage" size="small" style="height: 100%">
             <StoragePicker
               v-model="storageId"
@@ -32,7 +32,7 @@
               :max-height="maxCanvasHeight"
             >
               <template #action>
-                <n-button secondary type="info" @click="assignStorage">Assign</n-button>
+                <n-button secondary type="info" :disabled="!thingId || !storageId" @click="assignStorage">Assign</n-button>
               </template>
             </StoragePicker>
           </n-card>
@@ -147,4 +147,8 @@ const assignStorage = async () => {
 
 .title 
   margin: 0
+
+@media (max-width: 767px)
+  .unassigned-view
+    padding: 0
 </style>

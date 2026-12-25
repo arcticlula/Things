@@ -48,6 +48,7 @@ import { useMessage } from "naive-ui";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { storeToRefs } from 'pinia';
 
+import { useViewport } from '../../../composables/useViewport';
 import { useStorageStore } from '../../../stores/storage';
 import { IUpdateOrganizerForm, IDrawOrganizer, IUpdateOrganizer, IOrganizerMaterial, IOrganizer, IDrawSlot, IUpdateSlot, IStorage } from "../../../models/storage.model";
 import CanvasOrganizer from "../../Canvas/CanvasOrganizer.vue";
@@ -83,8 +84,9 @@ const storageId = ref<string | null>(null);
 
 const modalWidth = ref("90%");
 
-const maxCanvasWidth = 400;
-const maxCanvasHeight = 500;
+const { isPhone, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(400);
+const maxCanvasHeight = computed(() => isPhone.value ? 300 : 500);
 
 const previewStorage = computed(() => {
   if (!organizer.value) return null;
@@ -96,7 +98,7 @@ const previewStorage = computed(() => {
   };
 });
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(previewStorage.value, maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(previewStorage.value, maxCanvasWidth.value, maxCanvasHeight.value));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
@@ -286,4 +288,14 @@ const drawStorage = async () => {
   align-items: center
   margin-left: 16px
   flex-shrink: 0
+
+@media (max-width: 767px)
+  .update-storage
+    grid-template-columns: minmax(0, 1fr)
+    gap: 8px
+    margin-bottom: 16px
+
+  .update-storage-canvas
+    justify-self: center
+    margin-left: 0
 </style>

@@ -50,6 +50,7 @@ import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
 import { IDrawBox, IUpdateBox, IUpdateBoxForm } from "../../../models/storage.model";
+import { useViewport } from '../../../composables/useViewport';
 import { useStorageStore } from '../../../stores/storage';
 import { buildParentOptions } from "../../../utils/storage.utils";
 
@@ -72,8 +73,9 @@ const { storage, storagesThings, storagesById, boxColors } = storeToRefs(storage
 
 const modalWidth = ref("90%");
 
-const canvasWidth = 400;
-const canvasHeight = 400;
+const { isPhone, fitWidth } = useViewport();
+const canvasWidth = fitWidth(400);
+const canvasHeight = computed(() => isPhone.value ? 260 : 400);
 
 const materialOptions = [
   { label: "Plastic", value: "plastic" },
@@ -211,4 +213,13 @@ const drawStorage = async () => {
   margin-left: 16px
   flex-shrink: 0
 
+@media (max-width: 767px)
+  .update-storage
+    grid-template-columns: minmax(0, 1fr)
+    gap: 8px
+    margin-bottom: 16px
+
+  .update-storage-canvas
+    justify-self: center
+    margin-left: 0
 </style>

@@ -1,13 +1,13 @@
 <template>
-  <n-grid cols="24" :x-gap="24" class="search-things-grid" :class="{ 'is-wide': isWide }" item-responsive responsive="screen">
-    <n-gi span="10">
+  <n-grid cols="24" x-gap="0 m:24" class="search-things-grid" :class="{ 'is-wide': isWide }" item-responsive responsive="screen">
+    <n-gi span="24 m:10">
       <n-layout embedded class="search-things-layout">
-        <ThingList @create="openCreateThingModal"></ThingList>
+        <ThingList @create="openCreateThingModal" @pick="showDetails"></ThingList>
       </n-layout>
     </n-gi>
-    <n-gi span="14">
+    <n-gi span="24 m:14">
       <n-layout embedded class="search-things-layout">
-        <n-card class="search-things-card" content-class="search-things-card-content">
+        <n-card ref="detailsRef" class="search-things-card" content-class="search-things-card-content">
           <div class="search-things-card-header">
             <StorageBreadcrumb :id="previewStorage?.id" readonly></StorageBreadcrumb>
             <div>
@@ -33,7 +33,7 @@
               <CanvasBox v-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" />
               <CanvasCabinet v-else-if="previewStorage?.type === 'cabinet' || previewStorage?.type === 'drawer'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedCabinet" :selectedId="selectedDrawerId" /> 
               <CanvasOrganizer v-else-if="previewStorage?.type === 'organizer' || previewStorage?.type === 'slot'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="hydratedOrganizer" :selectedId="selectedSlotId" />
-              <div class="search-things-details-canvas-empty" :style="{ width: '300px', height: '300px', color: 'rgba(255, 255, 255, 0.3)' }" v-else>   
+              <div class="search-things-details-canvas-empty" :style="{ width: '100%', height: '100%', color: 'rgba(255, 255, 255, 0.3)' }" v-else>   
                 <n-empty description="No storage assigned" />
               </div>
             </div>
@@ -67,6 +67,7 @@ import { IStorage } from '../models/storage.model';
 import { IThing } from '../models/thing.model';
 import { useStorageStore } from '../stores/storage';
 import { useThingStore } from '../stores/thing';
+import { useViewport } from '../composables/useViewport';
 import { calculateCanvasDimensions } from '../utils/canvas.utils';
 import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, hydrateCabinet, hydrateOrganizer } from '../utils/storage.utils';
 
@@ -83,10 +84,11 @@ const showDeleteThingModal = ref(false);
 const thingToClone = ref<IThing | null>(null);
 const newThingName = ref('');
 
-const maxCanvasWidth = 400;
+const { isStacked, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(400);
 const maxCanvasHeight = 400;
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value, storagesAll.value as IStorage[]), maxCanvasWidth.value, maxCanvasHeight));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
@@ -118,6 +120,13 @@ const selectedDrawerId = computed(() => getSelectedDrawerId(previewStorage.value
 const selectedSlotId = computed(() => getSelectedSlotId(previewStorage.value));
 
 const isWide = computed(() => canvasWidth.value > canvasHeight.value);
+
+const detailsRef = ref<{ $el: HTMLElement } | null>(null);
+
+// Stacked, the details sit below the list: a tap would otherwise change them out of sight
+const showDetails = () => {
+  if (isStacked.value) detailsRef.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 
 const openThingUpdateModal = async () => {
   showUpdateThingModal.value = true;
@@ -194,5 +203,25 @@ const openCloneThingModal = (thing: IThing) => {
       align-self: center
       order: -1
       margin: 0
-    
+
+  @media (max-width: 1023px)
+    .search-things-grid
+      height: auto
+
+    .search-things-layout
+      padding: 0 0 16px
+
+    .search-things-card-header
+      flex-wrap: wrap
+      gap: 8px
+
+    .search-things-details
+      grid-template-columns: minmax(0, 1fr)
+
+    .search-things-details-description
+      margin: 0
+
+    .search-things-details-canvas
+      order: -1
+      margin: 16px 0 0
 </style>

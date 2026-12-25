@@ -1,12 +1,12 @@
 <template>
   <n-data-table
-    v-model:checked-row-keys="checkedRowKeys"
+    :checked-row-keys="checkedRowKeys"
     :single-line="false"
     :row-key="rowKey"
     :columns="columns"
     :data="things"
     :loading="isSearchPending"
-    max-height="50vh"
+    :max-height="isStacked ? '40vh' : '58vh'"
     virtual-scroll
     :row-class-name="rowClassName"
     :row-props="rowProps"
@@ -30,15 +30,16 @@
 <script setup lang="ts">
 import { NTag, type DataTableColumns } from 'naive-ui';
 import { storeToRefs } from 'pinia';
-import { computed, h, onMounted, ref, watch } from 'vue';
+import { computed, h, nextTick, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { useViewport } from '../../composables/useViewport';
 import { IThing } from '../../models/thing.model';
 import { IStorage } from '../../models/storage.model';
 import { useStorageStore } from '../../stores/storage';
 import { useThingStore } from '../../stores/thing';
 import { getTagColorHelper } from '../../utils/tag.utils';
-import { getThingLocations } from '../../utils/thing.utils';
+import { getThingLocations, LOCATION_SEPARATOR } from '../../utils/thing.utils';
 
 const props = defineProps<{
   hideLocation?: boolean;
@@ -46,6 +47,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'create', name: string): void;
+  (e: 'pick', id: string): void;
 }>();
 
 const thingStore = useThingStore();
@@ -54,7 +56,9 @@ const { storagesById } = storeToRefs(useStorageStore());
 const router = useRouter();
 const route = useRoute();
 
-const checkedRowKeys = ref([] as string[]);
+const { isStacked, isPhone } = useViewport();
+
+const checkedRowKeys = computed(() => [thingId.value]);
 
 const handleScroll = (e: Event) => {
   const target = e.target as HTMLElement;
@@ -68,55 +72,70 @@ const handleScroll = (e: Event) => {
   }
 };
 
-const locationColumn: DataTableColumns<IThing>[number] = {
-  title: 'Location',
-  key: 'location',
-  ellipsis: { tooltip: true },
+// On its own line under the name rather than in a column, where a path rarely fits. The
+// drawer comes before the cabinet it is in, so what gets cut off is the less useful end.
+const renderLocation = (row: IThing) => {
+  const [first, ...others] = getThingLocations(row, storagesById.value as Map<string, IStorage>);
+  if (!first) return 'Unassigned';
+
+  const [place, ...containers] = first.split(LOCATION_SEPARATOR).reverse();
+  return [place, ...containers].join(' in ') + (others.length > 0 ? ` (+${others.length} more)` : '');
+};
+
+const selectionColumn: DataTableColumns<IThing>[number] = {
+  type: 'selection',
+  multiple: false
+};
+
+const tagsColumn: DataTableColumns<IThing>[number] = {
+  title: 'Tags',
+  key: 'tags',
+  width: 130,
+  ellipsis: true,
   render(row: IThing) {
-    const [first, ...others] = getThingLocations(row, storagesById.value as Map<string, IStorage>);
-    if (!first) return '';
-    return others.length > 0 ? `${first} (+${others.length})` : first;
+    const tags = row.tags?.map((tag) => {
+      return h(NTag,
+        {
+          style: {
+            marginRight: '6px',
+            cursor: 'pointer'
+          },
+          color: getTagColorHelper(tag),
+          bordered: false,
+          size: 'small',
+          onClick: (e: MouseEvent) => {
+            e.stopPropagation();
+            router.push({ query: { ...route.query, tag: tag.name, exact: 'true' } });
+          }
+        },
+        {
+          default: () => tag.name
+        }
+      )
+    })
+    return tags
   }
 };
 
 const columns = computed<DataTableColumns<IThing>>(() => [
+  // On a phone the whole row is the target, and the highlight already shows the selection
+  ...(isPhone.value ? [] : [selectionColumn]),
   {
-    type: 'selection',
-    multiple: false,
+    title: props.hideLocation ? 'Name' : 'Name and location',
+    key: 'name',
+    render: (row: IThing) => h('div', [
+      h('div', row.name),
+      props.hideLocation ? null : h('div', { class: 'location-line' }, renderLocation(row))
+    ])
   },
   {
-    title: 'Name',
-    key: 'name'
+    title: 'Qty',
+    key: 'stock',
+    width: 64,
+    align: 'right'
   },
-  ...(props.hideLocation ? [] : [locationColumn]),
-  {
-    title: 'Tags',
-    key: 'tags',
-    ellipsis: true,
-    render(row: IThing) {
-      const tags = row.tags?.map((tag) => {
-        return h(NTag,
-          {
-            style: {
-              marginRight: '6px',
-              cursor: 'pointer'
-            },
-            color: getTagColorHelper(tag),
-            bordered: false,
-            size: 'small',
-            onClick: (e: MouseEvent) => {
-              e.stopPropagation();
-              router.push({ query: { ...route.query, tag: tag.name, exact: 'true' } });
-            }
-          },
-          {
-            default: () => tag.name
-          }
-        )
-      })
-      return tags
-    }
-  }
+  // Tags are in the details below as well
+  ...(isPhone.value ? [] : [tagsColumn])
 ]);
 
 onMounted(() => {
@@ -138,20 +157,23 @@ const rowProps = (rowData: IThing) => {
 
 const handleRowClick = (row: IThing) => {
   selectThing(row.id);
+  emit('pick', row.id);
 }
 
 const handleSelection = (ids: string[]) => {
   thingId.value = ids[0];
 }
 
-const setRowChecked = (id: string) => {
-  checkedRowKeys.value = [id] as string[];
+const selectThing = (id: string) => {
+  thingId.value = id;
 }
 
-const selectThing = (id: string) => {
-  setRowChecked(id);
-  handleSelection(checkedRowKeys.value);
-}
+// Keeps up with the arrow keys, which can walk the selection out of view
+watch(thingId, async () => {
+  if (isStacked.value) return;
+  await nextTick();
+  document.querySelector('.selected-row')?.scrollIntoView({ block: 'nearest' });
+});
 
 watch(things, () => {
   if (things.value.length === 0) return;
@@ -173,4 +195,8 @@ watch([searchTerm, isSearchPending], () => {
 
   :deep(.selected-row:hover td)
     background-color: #243534 !important
+
+  :deep(.location-line)
+    font-size: 12px
+    color: rgba(255, 255, 255, 0.55)
 </style>

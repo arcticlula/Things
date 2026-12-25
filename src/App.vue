@@ -21,6 +21,10 @@
 .body
   margin: 16px 32px
 
+@media (max-width: 767px)
+  .body
+    margin: 12px
+
 .header
   padding: 16px
   > *

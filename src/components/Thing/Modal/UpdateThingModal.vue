@@ -7,7 +7,7 @@
             <n-input v-model:value="formValue.name" type="text" placeholder="Enter name..." />
           </n-form-item-gi>
           <n-form-item-gi span="5" offset="1" label="Qty" path="stock">
-            <n-input-number v-model:value="formValue.stock" type="number" min="0" placeholder="0" />
+            <n-input-number v-model:value="formValue.stock" type="number" min="0" :show-button="!isPhone" placeholder="0" />
           </n-form-item-gi>
           <n-form-item-gi span="24 m:24" label="Description" path="description">
             <n-input v-model:value="formValue.description" type="textarea" placeholder="Enter description..." />
@@ -71,7 +71,7 @@
             @navigate="handleNavigate"
          >
             <div class="update-thing-canvas" :style="{ width: maxCanvasWidth + 'px', height: maxCanvasHeight + 'px' }">
-              <div class="update-thing-canvas-empty" :style="{ width: '400px', height: '400px' }" v-if="!newLocation">   
+              <div class="update-thing-canvas-empty" v-if="!newLocation">   
                 <n-empty description="No storage selected" />
               </div> 
               <CanvasBox v-else-if="previewStorage?.type === 'box'" :c_width="canvasWidth" :c_height="canvasHeight" :storage="previewStorage" canSelect @selected="handleSelected" @dblselected="handleDblSelected" />
@@ -112,6 +112,7 @@ import { useTagStore } from '../../../stores/tag';
 import RenameStorageModal from '../../Storage/Modal/RenameStorageModal.vue';
 
 import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getStoragePathNames, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
+import { useViewport } from '../../../composables/useViewport';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 
 import CanvasNavigation from '../../Canvas/CanvasNavigation.vue';
@@ -140,10 +141,11 @@ const dialog = useDialog();
 
 const modalWidth = ref('90%');
 
-const maxCanvasWidth = 400;
-const maxCanvasHeight = 370;
+const { isPhone, fitWidth } = useViewport();
+const maxCanvasWidth = fitWidth(400);
+const maxCanvasHeight = computed(() => isPhone.value ? 260 : 370);
 
-const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value as IStorage, storagesAll.value as IStorage[]), maxCanvasWidth, maxCanvasHeight));
+const canvasDimensions = computed(() => calculateCanvasDimensions(drawnContainer(previewStorage.value as IStorage, storagesAll.value as IStorage[]), maxCanvasWidth.value, maxCanvasHeight.value));
 
 const canvasWidth = computed(() => canvasDimensions.value.width);
 const canvasHeight = computed(() => canvasDimensions.value.height);
@@ -512,8 +514,19 @@ watch(() => thingStore.thing, (newThing) => {
   align-self: center
 
 .update-thing-canvas-empty
+  width: 100%
+  height: 100%
   display: flex
   justify-content: center
   align-items: center
   background-color: rgba(255, 255, 255, 0.05)
+
+@media (max-width: 767px)
+  .update-thing
+    grid-template-columns: minmax(0, 1fr)
+    gap: 8px
+    margin-bottom: 16px
+
+  .update-thing-canvas-wrapper
+    justify-content: center
 </style>

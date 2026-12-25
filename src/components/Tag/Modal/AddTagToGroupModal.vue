@@ -1,5 +1,5 @@
 <template>
-  <n-modal :show="show" @update:show="$emit('update:show', $event)" preset="card" title="Add Tags to Group" style="width: 500px">
+  <n-modal :show="show" @update:show="$emit('update:show', $event)" preset="card" title="Add Tags to Group" style="width: 500px; max-width: 92vw">
     <n-space vertical :size="12">
       <n-input 
         v-model:value="tagSearchQuery"

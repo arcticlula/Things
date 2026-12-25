@@ -94,4 +94,14 @@ const handleNavigate = (direction: 'prev' | 'next') => {
   display: flex
   justify-content: center
   align-items: center
+
+// Beside the drawing the arrows would take a quarter of a phone's width from it
+@media (max-width: 767px)
+  .canvas-navigation-wrapper
+    flex-wrap: wrap
+    gap: 12px 24px
+
+  .canvas-navigation-content
+    order: -1
+    flex-basis: 100%
 </style>

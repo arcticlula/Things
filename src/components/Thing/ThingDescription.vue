@@ -1,21 +1,16 @@
 <template>
-  <n-h2 prefix="bar" align-text>Thing</n-h2>
-  <n-grid cols="24" :x-gap="24" item-responsive responsive="screen" class="thing-info-grid">
-    <!-- Left Column: Name, Qty, Description -->
+  <n-h2 prefix="bar" align-text>{{ thing?.name }}</n-h2>
+  <n-grid cols="24" x-gap="0 m:24" item-responsive responsive="screen" class="thing-info-grid">
+    <!-- Left Column: Qty, Description -->
     <n-gi :span="isWide ? '24 m:12' : '24'">
       <n-grid cols="24" :y-gap="8" class="thing-info-grid-data">
-        <n-gi :span="isWide ? '20' : '24'">
-          <div class="label"><n-text type="warning">Name</n-text></div>
-          <div class="value">{{ thing?.name }}</div>
-        </n-gi>
-        <n-gi :span="isWide ? '4' : '24'">
+        <n-gi span="24">
           <div class="label"><n-text type="warning">Qty</n-text></div>
           <div class="value">{{ thing?.stock }}</div>
         </n-gi>
-        <n-gi span="24">
+        <n-gi v-if="thing?.description" span="24">
           <div class="label"><n-text type="warning">Description</n-text></div>
-          <div class="value" v-if="thing?.description">{{ thing?.description }}</div>
-          <div class="value" v-else>None</div>
+          <div class="value">{{ thing.description }}</div>
         </n-gi>
       </n-grid>
     </n-gi>
