@@ -42,7 +42,7 @@
 <script setup lang="ts">
 import type { FormInst } from "naive-ui";
 import { useMessage } from "naive-ui";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { storeToRefs } from 'pinia';
 
 import { useStorageStore } from '../../../stores/storage';
@@ -74,7 +74,7 @@ const focusDrawerName = async () => {
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storage, storagePending, storagesAll } = storeToRefs(storageStore);
+const { storage, storagesAll } = storeToRefs(storageStore);
 
 const cabinet = ref<ICabinet>();
 const storageId = ref<string | null>(null);
@@ -160,12 +160,6 @@ const drawerDesc = computed({
     if (isDrawer.value) {
       formValue.value.drawers[selectedDrawerIndex.value].description = value;
     }
-  }
-});
-
-watch(storagePending, async (pending) => {
-  if (!pending && storage.value) {
-    drawStorage();
   }
 });
 

@@ -49,10 +49,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { storeToRefs } from 'pinia';
 
 import { useStorageStore } from '../../../stores/storage';
-import { IUpdateOrganizerForm, IDrawOrganizer, IUpdateOrganizer, IOrganizerMaterial, IOrganizer, IDrawSlot, IUpdateSlot, IContainer, IStorage } from "../../../models/storage.model";
+import { IUpdateOrganizerForm, IDrawOrganizer, IUpdateOrganizer, IOrganizerMaterial, IOrganizer, IDrawSlot, IUpdateSlot, IStorage } from "../../../models/storage.model";
 import CanvasOrganizer from "../../Canvas/CanvasOrganizer.vue";
 import { calculateCanvasDimensions } from "../../../utils/canvas.utils";
-import { getParentId, hydrateOrganizer } from "../../../utils/storage.utils";
+import { buildParentOptions, getParentId, hydrateOrganizer } from "../../../utils/storage.utils";
 
 const props = defineProps<{
   showModal: boolean;
@@ -76,7 +76,7 @@ const focusSlotName = async () => {
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storage, storagesAll } = storeToRefs(storageStore);
+const { storage, storagesAll, storagesThings, storagesById } = storeToRefs(storageStore);
 
 const organizer = ref<IOrganizer>();
 const storageId = ref<string | null>(null);
@@ -136,30 +136,7 @@ const show = computed({
   set: (value: boolean) => emit("update:showModal", value),
 });
 
-const storageOptions = computed(() => {
-  const temp = storageStore.storagesThings.reduce((result, item) => {
-    const sameStorage = item.id === storage.value?.id;
-    const parentIsStorage = item?.parent?.id === storage.value?.id
-    // Make sure user cannot choose the storage itself and another storage that is the child of the storage itself
-    if (!sameStorage && !parentIsStorage) {
-      result.push({
-        value: item.id,
-        label: buildLabel(item as IContainer)
-      });
-    }
-    return result;
-  }, []);
-  
-  return temp.sort((a: { label: string; }, b: { label: string; }) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));;
-});
-
-const buildLabel = (storage: IOrganizer): string => {
-  if (storage?.parent) {
-    return `${buildLabel(storage.parent as IContainer)} / ${storage.name}`;
-  } else {
-    return storage?.name;
-  }
-};
+const storageOptions = computed(() => buildParentOptions(storagesThings.value, storagesById.value, organizer.value?.id));
 
 const isSlot = computed(() => previewStorage.value?.slots?.some(s => s.id === storageId.value));
 const selectedSlotIndex = computed(() => formValue.value.slots?.findIndex(d => d.id === storageId.value));

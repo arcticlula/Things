@@ -110,7 +110,7 @@ import { useStorageStore } from '../../../stores/storage';
 import { useTagStore } from '../../../stores/tag';
 import { useThingStore } from '../../../stores/thing';
 
-import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
+import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getStoragePathNames, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
 import { Add } from '@vicons/ionicons5';
 
 import CanvasBox from '../../Canvas/CanvasBox.vue';
@@ -135,7 +135,7 @@ const thingStore = useThingStore();
 const storageStore = useStorageStore();
 const tagStore = useTagStore();
 
-const { storagesAll, storageTree: storageOptions } = storeToRefs(storageStore);
+const { storagesAll, storagesById, storageTree: storageOptions } = storeToRefs(storageStore);
 const { tags } = storeToRefs(tagStore);
 
 const message = useMessage();
@@ -261,14 +261,8 @@ const removeLocation = (index: number) => {
 };
 
 const getStoragePath = (storageId: string): string => {
-  const storage = (storagesAll.value as IStorage[]).find(s => s.id === storageId);
-  if (!storage) return 'Unknown';
-  
-  const parts: string[] = [storage.name];
-  if (storage.parent?.name) {
-    parts.unshift(storage.parent.name);
-  }
-  return parts.join(' → ');
+  const storage = storagesById.value.get(storageId);
+  return storage ? getStoragePathNames(storage, storagesById.value).join(' → ') : 'Unknown';
 };
 
 const previewStorage = computed(() => {
@@ -524,8 +518,8 @@ const populateFromClone = () => {
   formValue.value.description = thing.description || '';
   
   if(thing.storages && thing.storages.length > 0) {
-    formValue.value.storages = thing.storages.map(s => s.id);
-    newLocation.value = thing.storages[0].id;
+    formValue.value.storages = thing.storages.map(getStorageId).filter((id): id is string => !!id);
+    newLocation.value = formValue.value.storages[0] || null;
   }
   // Clone tags
   if (thing.tags) {

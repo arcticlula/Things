@@ -34,31 +34,18 @@ import { storeToRefs } from 'pinia';
 
 import { IStorage } from '../../models/storage.model';
 import { useStorageStore } from '../../stores/storage';
-import { compareStorages, getStoragePathNames } from '../../utils/storage.utils';
+import { getStoragePath, getStoragePathNames, StorageTreeNode } from '../../utils/storage.utils';
 
 const storageStore = useStorageStore();
-const { storageId, storage, storagePending, storages, storagesAll, storagesAllPending, isStorageSearchActive: isSearchActive } = storeToRefs(storageStore);
+const { storageId, storage, storages, storagesAll, storagesById, storageTree, storagesAllPending, isStorageSearchActive: isSearchActive } = storeToRefs(storageStore);
 
-const buildTree = (parentId: string | undefined = undefined): IStorage[] => {
-  if (!storagesAll.value) return [];
-
-  // Find children for this parent
-  const children = (storagesAll.value as IStorage[]).filter(s => {
-    if (!s.parent) return parentId === undefined;
-    return s.parent.id === parentId;
-  });
-
-  children.sort(compareStorages);
-
-  return children.map(child => {
-    const grandChildren = buildTree(child.id);
-    return {
-      ...child,
-      id: child.id,
-      drawers: grandChildren.length > 0 ? grandChildren : undefined
-    } as unknown as IStorage;
-  });
-};
+// The table reads a row's children from `drawers`
+const toRows = (nodes: readonly StorageTreeNode[]): IStorage[] =>
+  nodes.map(node => ({
+    ...node,
+    id: node.id,
+    drawers: node.children ? toRows(node.children) : undefined
+  } as unknown as IStorage));
 
 const sortedContainers = computed(() => {
   if (isSearchActive.value) {
@@ -70,7 +57,7 @@ const sortedContainers = computed(() => {
       drawers: undefined
     } as unknown as IStorage));
   }
-  return buildTree(undefined);
+  return toRows(storageTree.value);
 });
 
 // A search can match on an ancestor's name, so a result shows where it actually sits
@@ -140,29 +127,20 @@ const scrollToSelected = async () => {
   }
 }
 
-watch(storageId, async () => {
-  setRowChecked(storageId.value)
+watch(storageId, () => setRowChecked(storageId.value));
+
+const ancestorIds = computed(() => getStoragePath(storage.value, storagesById.value).slice(0, -1).map(({ id }) => id));
+
+// Opens the list down to the selected storage, and again if a swap or a move puts it elsewhere
+watch(() => [storageId.value, ...ancestorIds.value].join(), () => {
+  if (!ancestorIds.value.every(id => expandedKeys.value.includes(id))) expandedKeys.value = ancestorIds.value;
   scrollToSelected();
-});
-
-watch(storagePending, async (pending) => {
-  if(!pending && storage.value) {
-    if(storage.value?.type === 'drawer' || storage.value?.type === 'slot') {
-      const parentKey = storage.value.parent.id;
-
-      if (!expandedKeys.value.includes(parentKey)) {
-        expandedKeys.value = [parentKey];
-        scrollToSelected();
-      } else {
-        scrollToSelected();
-      }
-    }
-  }
-});
+}, { immediate: true });
 
 watch(sortedContainers, async (newContainers) => {
   if(newContainers && newContainers.length > 0) {
-     if (!storageId.value) {
+     // Nothing selected yet, or what was selected has been deleted
+     if (!storageId.value || !storagesById.value.has(storageId.value)) {
         selectStorage(newContainers[0].id);
      }
   }

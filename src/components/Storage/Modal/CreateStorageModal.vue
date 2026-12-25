@@ -97,13 +97,14 @@ import { useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 
-import { IBox, ICabinet, IContainer, ICreateBox, ICreateCabinet, ICreateDivision, ICreateOrganizer, ICreateStorageForm, IDrawBox, IDrawCabinet, IDrawOrganizer, IMaterial, IOrganizer, IStorage, ITypeContainer } from '../../../models/storage.model';
+import { IBox, ICabinet, ICreateBox, ICreateCabinet, ICreateDivision, ICreateOrganizer, ICreateStorageForm, IDrawBox, IDrawCabinet, IDrawOrganizer, IMaterial, IOrganizer, IStorage, ITypeContainer } from '../../../models/storage.model';
 import { useStorageStore } from '../../../stores/storage';
 
 import CanvasBox from '../../Canvas/CanvasBox.vue';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
+import { buildParentOptions, getParentId } from '../../../utils/storage.utils';
 
 const props = defineProps<{
   showModal: boolean;
@@ -126,7 +127,7 @@ const canvasOrganizerRef = ref<InstanceType<typeof CanvasOrganizer> | null>(null
 const message = useMessage();
 
 const storageStore = useStorageStore();
-const { storagesThings, boxColors } = storeToRefs(storageStore);
+const { storagesThings, storagesById, boxColors } = storeToRefs(storageStore);
 
 const modalWidth = ref('90%');
 
@@ -241,15 +242,7 @@ const typeOptions: CascaderOption[] = [
   ]}
 ];
 
-const storageOptions = computed(() => {
-  return storagesThings.value.map((storage) => {
-    return {
-      value: storage.id,
-      label: buildLabel(storage as IContainer),
-    }
-  })
-  .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
-});
+const storageOptions = computed(() => buildParentOptions(storagesThings.value, storagesById.value));
 
 const resetForm = () => {
   formValue.value = {
@@ -271,6 +264,7 @@ const resetForm = () => {
     }
   };
   type.value = 'cabinet';
+  lastType = 'cabinet';
   material.value = 'plastic';
   divisions.value = [];
   divisionHistory.value = [];
@@ -336,7 +330,10 @@ const populateFromClone = () => {
   formValue.value.x_units = storage.x_units;
   formValue.value.y_units = storage.y_units;
   
+  formValue.value.parent = getParentId(storage) || '';
+  
   type.value = storage.type as ITypeContainer;
+  lastType = type.value;
   if ('material' in storage) {
     material.value = storage.material as IMaterial;
   }
@@ -366,9 +363,6 @@ const populateFromClone = () => {
   else if (storage.type === 'organizer') {
     const org = storage as unknown as IOrganizer;
     formValue.value.ratio = org.ratio;
-    if (org.parent && 'id' in org.parent) {
-        formValue.value.parent = org.parent.id;
-    }
 
     if (org.slots) {
        divisions.value = org.slots.map(s => ({
@@ -408,15 +402,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateModalWidth)
 })
-
-const buildLabel = (storage: IContainer): string => {
-  if(storage?.parent) {
-    return `${buildLabel(storage.parent as IContainer)} / ${storage.name}`;
-  }
-  else {
-    return storage?.name;
-  }
-}
 
 const updateModalWidth = () => {
   const width = window.innerWidth;

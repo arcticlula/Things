@@ -111,7 +111,7 @@ import { useTagStore } from '../../../stores/tag';
 
 import RenameStorageModal from '../../Storage/Modal/RenameStorageModal.vue';
 
-import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
+import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getStoragePathNames, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
 import { calculateCanvasDimensions } from '../../../utils/canvas.utils';
 
 import CanvasNavigation from '../../Canvas/CanvasNavigation.vue';
@@ -132,7 +132,7 @@ const thingStore = useThingStore();
 const storageStore = useStorageStore();
 const tagStore = useTagStore();
 
-const { storagesAll, storageTree: storageOptions } = storeToRefs(storageStore);
+const { storagesAll, storagesById, storageTree: storageOptions } = storeToRefs(storageStore);
 const { tags } = storeToRefs(tagStore);
 
 const message = useMessage();
@@ -171,7 +171,7 @@ watch(() => props.showModal, (isOpen) => {
     // If thing has storages already, default to the last one
     if (thingStore.thing?.storages && thingStore.thing.storages.length > 0) {
       const lastStorage = thingStore.thing.storages[thingStore.thing.storages.length - 1];
-      newLocation.value = typeof lastStorage === 'string' ? lastStorage : lastStorage.id;
+      newLocation.value = getStorageId(lastStorage) || null;
     }
   }
 }, { immediate: true });
@@ -268,14 +268,8 @@ const removeLocation = (index: number) => {
 };
 
 const getStoragePath = (storageId: string): string => {
-  const storage = (storagesAll.value as IStorage[]).find(s => s.id === storageId);
-  if (!storage) return 'Unknown';
-  
-  const parts: string[] = [storage.name];
-  if (storage.parent?.name) {
-    parts.unshift(storage.parent.name);
-  }
-  return parts.join(' → ');
+  const storage = storagesById.value.get(storageId);
+  return storage ? getStoragePathNames(storage, storagesById.value).join(' → ') : 'Unknown';
 };
 
 const previewStorage = computed(() => {
@@ -467,7 +461,7 @@ watch(() => thingStore.thing, (newThing) => {
   if (newThing) {
     formValue.value = {
       name: newThing.name || '',
-      stock: newThing.stock || 1,
+      stock: newThing.stock ?? 1,
       description: newThing.description || '',
       tags: newThing.tags?.map((t: { id: string }) => t.id) || [],
       // Ids, never the raw `users/<uid>/storages/<id>` path a not-yet-resolved reference

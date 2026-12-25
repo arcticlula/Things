@@ -11,8 +11,9 @@ const getStoragesColl = (userId: string) => collection(db, 'users', userId, 'sto
 
 const storageQuery = ref();
 
-const storagesThingsQuery = (userId: string) => query(getStoragesColl(userId),
-  where('type', 'in', ['box', 'drawer', 'slot'])
+const thingsInStorageQuery = (userId: string, storageId: string) => query(
+  collection(db, 'users', userId, 'things'),
+  where('storages', 'array-contains', doc(db, 'users', userId, 'storages', storageId))
 );
 
 const getStoragesRootColl = (userId: string) => query(getStoragesColl(userId), where('parent', '==', null));
@@ -660,7 +661,7 @@ export const addBoxColor = async (userId: string, color: string) => {
 export default {
   getStoragesColl,
   storageQuery,
-  storagesThingsQuery,
+  thingsInStorageQuery,
   getStorageById,
   selectStorageById,
   createStorageBox,

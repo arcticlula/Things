@@ -1,53 +1,51 @@
-import { doc } from 'firebase/firestore';
 import { defineStore, storeToRefs } from 'pinia';
 import { computed, ref, watch } from 'vue';
-import { useCollection, useDocument } from 'vuefire';
+import { useCollection } from 'vuefire';
 import storageService, { getBoxColors, addBoxColor } from '../services/storage.service';
 import { ICreateBox, ICreateCabinet, ICreateOrganizer, IUpdateBox, IUpdateCabinet, IUpdateDrawer, IUpdateOrganizer, IUpdateSlot, IStorage } from '../models/storage.model';
+import { IThing } from '../models/thing.model';
 import { useUserStore } from './user';
-import { buildStorageTree, searchStorages as filterStorages } from '../utils/storage.utils';
+import { buildStorageTree, getStorageId, linkStorages, searchStorages as filterStorages } from '../utils/storage.utils';
 
 export const useStorageStore = defineStore('storageStore', () => {
   const { userId } = storeToRefs(useUserStore());
   const storageId = ref<string | null>(null);
 
-  const storageDoc = computed(() => {
-    // userId is part of the path, so an empty one has to unbind rather than build it
-    return userId.value && storageId.value ? doc(storageService.getStoragesColl(userId.value), storageId.value) : null;
-  });
-
   const storageSearch = ref('');
   const isStorageSearchActive = computed(() => storageSearch.value.trim().length > 0);
 
+  // References are left as paths and joined here by id. VueFire can follow them itself,
+  // but a swap rewrites several documents at once and it then leaves some of them holding
+  // the old parent, or the bare path, until the page is reloaded.
+  const REF_DEPTH = { maxRefDepth: 0 };
+
   // Derived from userId, so switching accounts rebuilds the queries against the new
   // user's collection instead of keeping the previous user's data on screen
-  const storagesThingsQuery = computed(() => userId.value ? storageService.storagesThingsQuery(userId.value) : null);
+  const storagesQuery = computed(() => userId.value ? storageService.getStoragesColl(userId.value) : null);
+  const { data: storageDocs, pending: storagesAllPending } = useCollection(storagesQuery, REF_DEPTH);
 
-  // Storages point at each other in a loop: a cabinet lists its drawers, and every one
-  // of those points back at the cabinet. VueFire follows references two levels deep by
-  // default, so it walks straight into that loop — it resolves each drawer inside the
-  // cabinet and then subscribes to their `parent` again, and a burst of snapshots (a swap
-  // rewrites two drawers and two cabinets at once) can land while one of those nested
-  // slots still holds the raw path string, which VueFire then tries to write through.
-  //
-  // One level is all this app reads off a reference anyway — a parent's name, size and
-  // ratio. Anything deeper is walked over the flat list instead, by id.
-  const REF_DEPTH = { maxRefDepth: 1 };
+  const storagesAll = computed(() => linkStorages(storageDocs.value as unknown as IStorage[]));
+  const storagesById = computed(() => new Map(storagesAll.value.map(s => [s.id, s])));
+  const storage = computed(() => (storageId.value && storagesById.value.get(storageId.value)) || null);
 
-  const _storage = useDocument(storageDoc, REF_DEPTH);
-  const storage = computed(() => storageId.value ? _storage.value : null);
-  const storagePending = _storage.pending;
-  const { data: storagesAll, pending: storagesAllPending } = useCollection(computed(() => userId.value ? storageService.getStoragesColl(userId.value) : null), REF_DEPTH);
-  const storagesThings = useCollection(storagesThingsQuery);
+  // The storages something can be put in: a cabinet or an organizer only holds its divisions
+  const storagesThings = computed(() => storagesAll.value.filter(s => s.type === 'box' || s.type === 'drawer' || s.type === 'slot'));
+
+  const storageThingsQuery = computed(() =>
+    userId.value && storageId.value ? storageService.thingsInStorageQuery(userId.value, storageId.value) : null
+  );
+  const storageThingDocs = useCollection<IThing>(storageThingsQuery, REF_DEPTH);
+  // The previous storage's things stay bound until the next ones arrive
+  const storageThings = computed(() =>
+    (storageThingDocs.value as IThing[]).filter(thing => thing.storages?.some(ref => getStorageId(ref) === storageId.value))
+  );
 
   // The whole collection is already bound above, so searching it here costs no reads
   // and is not held to what Firestore can index: words match in any order, anywhere
   // in the name, and against the description and the storages above it
-  const storages = computed(() => filterStorages(storagesAll.value as IStorage[], storageSearch.value));
+  const storages = computed(() => filterStorages(storagesAll.value, storageSearch.value));
   const containers = computed(() => storages.value.filter(s => s.type === 'box' || s.type === 'cabinet' || s.type === 'organizer'));
-  const storageTree = computed(() => buildStorageTree(storagesAll.value as IStorage[]));
-
-  const storagesById = computed(() => new Map((storagesAll.value as IStorage[]).map(s => [s.id, s])));
+  const storageTree = computed(() => buildStorageTree(storagesAll.value));
 
   const boxColors = ref<string[]>([]);
 
@@ -128,7 +126,6 @@ export const useStorageStore = defineStore('storageStore', () => {
   return {
     storageId,
     storage,
-    storagePending,
     storagesAllPending,
     storagesAll,
     storagesById,
@@ -137,6 +134,7 @@ export const useStorageStore = defineStore('storageStore', () => {
     storageSearch,
     isStorageSearchActive,
     storagesThings,
+    storageThings,
     storageTree,
     setStorageId,
     searchStorages,
