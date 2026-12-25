@@ -73,9 +73,15 @@ const draw = (bx?: IDrawBox) => {
 
     ctx.clearRect(0, 0, cabinetWidth.value, cabinetHeight.value);
 
-    const boxWidth = box.x_units * 30;
-    const boxHeight = box.y_units * 30;
-    const boxDepth = box.depth * 10;
+    // Shrunk only when it would not fit, with a margin for the outline and the lid
+    const scale = Math.min(
+      1,
+      (cabinetWidth.value - 8) / (box.x_units * 30 + box.depth * 10),
+      (cabinetHeight.value - 20) / (box.y_units * 30 + box.depth * 10)
+    );
+    const boxWidth = box.x_units * 30 * scale;
+    const boxHeight = box.y_units * 30 * scale;
+    const boxDepth = box.depth * 10 * scale;
 
     const lidOffset = 4; 
     

@@ -18,7 +18,7 @@
 import { ChevronBack, ChevronForward } from '@vicons/ionicons5';
 import { computed } from 'vue';
 import { IStorage } from '../../models/storage.model';
-import { compareStorages, hydrateCabinet, hydrateOrganizer } from '../../utils/storage.utils';
+import { compareStorages, getParentId, hydrateCabinet, hydrateOrganizer } from '../../utils/storage.utils';
 
 const props = defineProps<{
   storageId: string | null;
@@ -54,26 +54,8 @@ const siblingStorages = computed(() => {
   const vStorage = visualizedStorage.value as IStorage | null;
   if (!vStorage) return [];
   
-  // Determine parent ID of the current visualized storage
-  let parentId: string | null = null;
-  
-  if (vStorage.parent && typeof vStorage.parent === 'object') {
-     parentId = vStorage.parent.id;
-  } else if (vStorage.parent) {
-     parentId = vStorage.parent as unknown as string;
-  }
-
-  const siblings = props.allStorages.filter(s => {
-    let sParentId: string | null = null;
-    if (s.parent && typeof s.parent === 'object') {
-        sParentId = s.parent.id;
-    } else if (s.parent) {
-        sParentId = s.parent as unknown as string;
-    }
-
-    // Compare parents
-    return sParentId === parentId;
-  });
+  const parentId = getParentId(vStorage);
+  const siblings = props.allStorages.filter(s => getParentId(s) === parentId);
 
   return siblings.sort(compareStorages);
 });

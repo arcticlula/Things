@@ -47,6 +47,28 @@ export const getParentId = (storage: { parent?: unknown } | null | undefined): s
     getStorageId(storage?.parent);
 
 /**
+ * Joins the flat list into storages that point at each other: `parent` and the lists of
+ * what a container holds become the storages behind them. A reference to one that no
+ * longer exists is dropped.
+ */
+export const linkStorages = (docs: IStorage[]): IStorage[] => {
+    const linked = docs.map(storage => ({ ...storage, id: storage.id }));
+    const byId = new Map(linked.map(storage => [storage.id, storage]));
+    const lookup = (ref: unknown) => byId.get(getStorageId(ref) || '');
+
+    for (const storage of linked) {
+        const target = storage as unknown as Record<string, unknown>;
+
+        target.parent = lookup(storage.parent) || null;
+        for (const field of CHILD_FIELDS) {
+            if (storage[field]) target[field] = (storage[field] as unknown[]).map(lookup).filter(Boolean);
+        }
+    }
+
+    return linked;
+};
+
+/**
  * Validates if a storage can have things assigned to it.
  * Returns error message if invalid, null if valid.
  */
@@ -372,10 +394,22 @@ export const buildStorageTree = (storages: IStorage[]) => {
     const childrenMap = new Map<string, IStorage[]>();
     const roots: IStorage[] = [];
 
+    // Storages nested in a loop have no top level to be reached from, so the first of them
+    // is listed there: hidden, they could not be moved back out
+    const isLoopStart = (id: string) => {
+        const seen: string[] = [];
+        let current: string | undefined = id;
+        while (current && !seen.includes(current)) {
+            seen.push(current);
+            current = parentOf.get(current);
+        }
+        return current === id && seen.every(other => id <= other);
+    };
+
     for (const storage of storages) {
         const parentId = parentOf.get(storage.id);
 
-        if (!parentId) {
+        if (!parentId || isLoopStart(storage.id)) {
             roots.push(storage);
             continue;
         }
@@ -415,25 +449,35 @@ export const buildStorageTree = (storages: IStorage[]) => {
     return Object.freeze(roots.map(buildNode));
 };
 /**
- * Names of a storage and of every ancestor above it, root first.
- * A depth cap keeps a self-referencing parent from looping forever.
+ * A storage and every ancestor above it, root first. Stops if the parents form a loop.
  */
-export const getStoragePathNames = (storage: IStorage, byId: Map<string, IStorage>): string[] => {
-    const names: string[] = [];
+export const getStoragePath = (storage: IStorage | null | undefined, byId: Map<string, IStorage>): IStorage[] => {
+    const path: IStorage[] = [];
     const seen = new Set<string>();
-    let current: IStorage | undefined = storage;
+    let current = storage;
 
     while (current && !seen.has(current.id)) {
         seen.add(current.id);
-        names.unshift(current.name || '');
-
-        const parentId = getParentId(current);
-
-        current = parentId ? byId.get(parentId) : undefined;
+        path.unshift(current);
+        current = byId.get(getParentId(current) || '');
     }
 
-    return names;
+    return path;
 };
+
+export const getStoragePathNames = (storage: IStorage, byId: Map<string, IStorage>): string[] =>
+    getStoragePath(storage, byId).map(({ name }) => name || '');
+
+/**
+ * Every place a storage can be moved into, labelled with its full path. The storage itself
+ * and anything inside it are left out: moving it there would cut it off from the rest.
+ */
+export const buildParentOptions = (candidates: IStorage[], byId: Map<string, IStorage>, movingId?: string) =>
+    candidates
+        .map(storage => ({ storage, path: getStoragePath(storage, byId) }))
+        .filter(({ path }) => !path.some(({ id }) => id === movingId))
+        .map(({ storage, path }) => ({ value: storage.id, label: path.map(({ name }) => name).join(' / ') }))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 
 // Groups results by where they live before ordering within a group: every "Desk Leg
 // Left" drawer together, then every "Desk Leg Right" one, instead of interleaving both

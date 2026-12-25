@@ -286,7 +286,7 @@ watch(
       if (sid) {
         storageId.value = sid;
       } else {
-        storageId.value = 'xixi';
+        storageId.value = null;
       }
 
       searchValue.value = !route.query.q ? '' : route.query.q as string;

@@ -13,7 +13,7 @@
           {{ storage?.description }}
         </div>
       </n-descriptions-item>
-      <n-descriptions-item v-if="storage?.storages?.length > 0">
+      <n-descriptions-item v-if="childStorages.length > 0">
         <template #label><n-text type="warning">Storages</n-text></template>
         <div class="storage-background">
           <n-button class="storages-list-button" v-for="childStorage in childStorages" :key="childStorage.id" strong secondary size="tiny" @click="goToStorage(childStorage.id)">
@@ -21,7 +21,7 @@
           </n-button>
         </div>
       </n-descriptions-item>
-      <n-descriptions-item v-if="storage?.things?.length > 0">
+      <n-descriptions-item v-if="childThings.length > 0">
         <template #label><n-text type="warning">Things</n-text></template>
         <div class="storage-background">
           <div class="things-toolbar" v-if="selectedThings.length > 0">
@@ -80,7 +80,6 @@ import MoveThingsModal from '../Thing/Modal/MoveThingsModal.vue';
 import UpdateThingModal from '../Thing/Modal/UpdateThingModal.vue';
 
 import { IStorage } from '../../models/storage.model';
-import { IThing } from '../../models/thing.model';
 import { useStorageStore } from '../../stores/storage';
 import { useThingStore } from '../../stores/thing';
 import { compareStorages } from '../../utils/storage.utils';
@@ -94,7 +93,7 @@ const unassigning = ref(false);
 const storageStore = useStorageStore();
 const thingStore = useThingStore();
 
-const { storageId, storage } = storeToRefs(storageStore);
+const { storageId, storage, storageThings } = storeToRefs(storageStore);
 
 // The document's `storages` and `things` arrays are in the order entries were added to
 // them — and moving a storage re-adds it at the end — so they are sorted for display
@@ -104,7 +103,7 @@ const childStorages = computed(() =>
 );
 
 const childThings = computed(() =>
-  [...((storage.value?.things || []) as IThing[])]
+  [...storageThings.value]
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' }))
 );
 

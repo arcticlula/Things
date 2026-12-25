@@ -49,7 +49,7 @@
         <n-space :y-gap="8" v-if="thing?.storages && thing.storages?.length > 0" size="small" style="margin-top: 4px">
           <n-tag 
             v-for="(storage, index) in thing.storages" 
-            :key="storage.id" 
+            :key="getStorageId(storage)" 
             :bordered="false" 
             :type="selectedStorageIndex === index ? 'success' : 'info'"
             size="small"
@@ -57,7 +57,7 @@
             :style="thing.storages.length > 1 ? 'cursor: pointer' : ''"
             @click="thing.storages.length > 1 ? selectStorage(index as number) : null"
           >
-            {{ getStoragePath(storage) }}
+            {{ getStorageLabel(storage) }}
           </n-tag>
         </n-space>
         <div v-else>None</div>
@@ -70,9 +70,10 @@
 import { storeToRefs } from 'pinia';
 import { watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { getStorageId, getStoragePathNames } from '../../utils/storage.utils';
 import { getTagColorHelper } from '../../utils/tag.utils';
 
-import { IStorage } from '../../models/storage.model';
+import { useStorageStore } from '../../stores/storage';
 import { useThingStore } from '../../stores/thing';
 
 interface Props {
@@ -85,6 +86,7 @@ withDefaults(defineProps<Props>(), {
 
 const thingStore = useThingStore();
 const { thing } = storeToRefs(thingStore);
+const { storagesById } = storeToRefs(useStorageStore());
 
 const router = useRouter();
 
@@ -98,18 +100,9 @@ const selectStorage = (index: number) => {
   selectedStorageIndex.value = index;
 };
 
-const getStoragePath = (storage: IStorage): string => {
-  if (!storage) return 'Unknown';
-  
-  const parts: string[] = [];
-  
-  parts.push(storage.name || 'Unknown');
-  
-  if (storage.parent?.name) {
-    parts.unshift(storage.parent.name);
-  }
-  
-  return parts.join(' → ');
+const getStorageLabel = (ref: unknown): string => {
+  const storage = storagesById.value.get(getStorageId(ref) || '');
+  return storage ? getStoragePathNames(storage, storagesById.value).join(' → ') : 'Unknown';
 };
 
 watch(thing, () => {
