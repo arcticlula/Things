@@ -536,3 +536,12 @@ export const searchStorages = (storages: IStorage[], term: string): IStorage[] =
 
     return matches.map(match => match.storage);
 };
+
+/**
+ * Filter for the storage dropdowns: every word has to appear somewhere on the path, in any
+ * order, so "cabinet 13" and "13 cabinet" both find "Workshop cabinet / Drawer 13".
+ */
+export const matchesStoragePath = (pattern: string, _option: unknown, path: { name?: unknown }[]): boolean => {
+    const names = path.map(({ name }) => normalizeText(String(name ?? '')));
+    return tokenizeSearch(pattern).every(token => names.some(name => name.includes(token)));
+};

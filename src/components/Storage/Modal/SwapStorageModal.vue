@@ -18,7 +18,7 @@
         <n-gi>
           <div class="column-header">Swap With</div>
           <div class="target-selection">
-            <n-cascader :value="targetId || targetContainerId" @update:value="pickTarget" :placeholder="`Select a ${terms.one} to swap with`" check-strategy="all" clearable label-field="name" value-field="id" :options="storageOptions" />
+            <StorageCascader :value="targetId || targetContainerId" @update:value="pickTarget" :placeholder="`Select a ${terms.one} to swap with`" :options="storageOptions" />
           </div>
           <div class="canvas-container" :style="{ height: maxCanvasHeight + 'px' }">
             <CanvasOrganizer v-if="targetContainer && isSlot" :c_width="targetDimensions.width" :c_height="targetDimensions.height" canSelect :storage="targetOrganizer" :selectedId="targetId" @selected="handleSelected" />
@@ -44,6 +44,7 @@ import { useViewport } from '../../../composables/useViewport';
 import { useStorageStore } from '../../../stores/storage';
 import { storeToRefs } from 'pinia';
 import { CascaderOption, useMessage } from 'naive-ui';
+import StorageCascader from '../StorageCascader.vue';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
 import { IStorage } from '../../../models/storage.model';

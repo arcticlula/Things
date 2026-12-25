@@ -27,7 +27,7 @@
           <n-card title="Assign Storage" size="small" style="height: 100%">
             <StoragePicker
               v-model="storageId"
-              placeholder="Select Storage"
+              placeholder="Search or select a storage"
               :max-width="maxCanvasWidth"
               :max-height="maxCanvasHeight"
             >

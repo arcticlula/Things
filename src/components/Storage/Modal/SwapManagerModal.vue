@@ -5,14 +5,10 @@
         <n-gi v-for="side in sides" :key="side.key">
           <div class="column-header">{{ side.header }}</div>
           <div class="side-selection">
-            <n-cascader
+            <StorageCascader
               :value="side.pickedId.value || side.containerId.value"
               @update:value="side.pick"
               :placeholder="side.placeholder"
-              check-strategy="all"
-              clearable
-              label-field="name"
-              value-field="id"
               :options="side.options.value"
             />
           </div>
@@ -62,6 +58,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { CascaderOption, useMessage } from 'naive-ui';
 
+import StorageCascader from '../StorageCascader.vue';
 import CanvasCabinet from '../../Canvas/CanvasCabinet.vue';
 import CanvasOrganizer from '../../Canvas/CanvasOrganizer.vue';
 import { IStorage, IType } from '../../../models/storage.model';

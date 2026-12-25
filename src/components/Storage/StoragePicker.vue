@@ -1,14 +1,10 @@
 <template>
   <div class="storage-picker">
     <div class="storage-picker-select">
-      <n-cascader
+      <StorageCascader
         :value="modelValue"
         :placeholder="placeholder"
         :options="storageOptions"
-        check-strategy="all"
-        label-field="name"
-        value-field="id"
-        clearable
         @update:value="select"
       />
       <slot name="action"></slot>
@@ -61,6 +57,7 @@
 import { storeToRefs } from 'pinia';
 import { computed } from 'vue';
 
+import StorageCascader from './StorageCascader.vue';
 import CanvasBox from '../Canvas/CanvasBox.vue';
 import CanvasCabinet from '../Canvas/CanvasCabinet.vue';
 import CanvasNavigation from '../Canvas/CanvasNavigation.vue';

@@ -63,6 +63,7 @@ declare module 'vue' {
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     StorageBreadcrumb: typeof import('./src/components/Storage/StorageBreadcrumb.vue')['default']
+    StorageCascader: typeof import('./src/components/Storage/StorageCascader.vue')['default']
     StorageDescription: typeof import('./src/components/Storage/StorageDescription.vue')['default']
     StorageList: typeof import('./src/components/Storage/StorageList.vue')['default']
     StoragePicker: typeof import('./src/components/Storage/StoragePicker.vue')['default']

@@ -27,14 +27,10 @@
           <n-form-item-gi span="19 m:21" label="Locations" path="locations">
             <div class="update-thing-locations">
               <!-- Cascader + Add button -->
-              <n-cascader 
+              <StorageCascader 
                 v-model:value="newLocation" 
-                placeholder="Select storage location" 
-                check-strategy="all" 
-                label-field="name" 
-                value-field="id" 
-                :options="storageOptions" 
-                clearable
+                placeholder="Search or select a location" 
+                :options="storageOptions"
               />
               <!-- Location chips -->
               <div class="update-thing-locations-chips" v-if="formValue.storages && formValue.storages.length > 0">
@@ -109,6 +105,7 @@ import { useStorageStore } from '../../../stores/storage';
 import { useThingStore } from '../../../stores/thing';
 import { useTagStore } from '../../../stores/tag';
 
+import StorageCascader from '../../Storage/StorageCascader.vue';
 import RenameStorageModal from '../../Storage/Modal/RenameStorageModal.vue';
 
 import { drawnContainer, getSelectedDrawerId, getSelectedSlotId, getStorageId, getStoragePathNames, getUnaddedLocation, hydrateCabinet, hydrateOrganizer, validateStorageForThing } from '../../../utils/storage.utils';
