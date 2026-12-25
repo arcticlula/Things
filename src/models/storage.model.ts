@@ -13,25 +13,6 @@ export type IMaterial = IBoxMaterial & ICabinetMaterial;
 export type ITypeMaterial = 'cabinet-plastic' | 'cabinet-wood' | 'cabinet-metal' | 'box-plastic' | 'box-cardboard' | 'organizer-plastic';
 
 // Forms
-export interface ICreateStorageForm {
-    name: string;
-    description: string;
-    typeMaterial: string;
-    x_units: number;
-    y_units: number;
-    ratio: number;
-    parent: string;
-    depth: number;
-    boxLid: boolean;
-    color: string;
-    autoIncrement: boolean;
-    division: {
-        name: string;
-        x_units: number;
-        y_units: number;
-    }
-}
-
 export interface IUpdateBoxForm {
     name: string;
     description: string;
